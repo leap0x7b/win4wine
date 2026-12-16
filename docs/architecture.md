@@ -240,8 +240,9 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
 ## セッション（`session/supervisor.c`）
 
 - 起動の順: XP のログオン画面 → WM → tray → fcitx5 → prefix の更新（`w4w stage`）→ proxy → XP のシェル。
-  デスクトップが出てから、急がないもの（Linux のアプリのスタートメニュー、ネットワーク ドライブの見張り、共有、マイ ネットワーク、
-  スタートメニューのピン留め）を数秒ずつずらして起動します（以前の Python のプログラムは、Atom では 1 つ 1〜2 秒かかりました）。
+  デスクトップが出てから、急がないもの（Linux のアプリのスタートメニュー、Linux のファイルの関連付け、
+  ネットワーク ドライブの見張り、共有、マイ ネットワーク、スタートメニューのピン留め）を数秒ずつずらして起動します
+  （以前の Python のプログラムは、Atom では 1 つ 1〜2 秒かかりました）。
 - supervisor も、セッションの間ずっと動いている見張りも C のプログラムです（`session/*.c`、`bridge-wm/build.sh` が
   `.local/bridge` にビルドします）。supervisor は数 MB で、終わった子プロセスはすぐに回収します。USB メモリ（`removable.c`）、マイ ネットワーク（`network-places.c`）、ネットワーク ドライブ
   （`netdrive-watch.c`）、Linux のアプリ（`linux-apps-watch.c`）、polkit のエージェント（`polkit-agent.c`）、
@@ -280,6 +281,29 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   アイコンはアイコンテーマから .ico を作ります。
 - 作ったものは `C:\xp\linux-apps\state.json` に記録し、消えたアプリの分だけを片付けます。セッション中は
   `session/linux-apps-watch.c` が inotify で見張り、パッケージの導入・削除のたびに `linux-apps.c` を起動し直します。
+
+## Linux のファイルの関連付け（`session/file-associations.c`）
+
+- XDG の MIME データベース（`mime/globs2` と `mime/globs`）の拡張子のうち、Windows が関連付けていないものを、
+  Linux の既定のアプリで開くクラスにします。クラスの「開く」は `C:\xp\linux-apps\linux-launch.exe --open` で、
+  `linux-launch.exe` は `xdg-open` に渡します（`session/linux-open.c`）。既定のアプリのアイコンは
+  `linux-apps --icon` で `.ico` にします。
+- 逆向きにも働きます。prefix のレジストリが関連付けている拡張子には、Linux 側の
+  `~/.local/share/applications/win4wine-extension-EXT.desktop` と、Linux が知らない MIME なら
+  `~/.local/share/mime/packages/x-win4wine-extension-EXT.xml` を作り、その MIME の既定のアプリにします。
+  desktop entry は `wine start /ProgIDOpen` で Windows の関連付けを起動します。Linux に利用者自身の既定のアプリがある
+  種類はそのままにし、この program が作った mirror だけを Windows の変更に合わせて更新・削除します。
+- URI も同じです。Linux の `x-scheme-handler/NAME` の既定のアプリは、Windows の `HKCR\NAME`（`URL Protocol` と
+  `linux-launch.exe --open`）になります。Windows の `URL Protocol` の class は `win4wine-uri-NAME.desktop` になり、
+  `wine start %u` で Windows のハンドラーを起動します。`file`、`javascript`、`data` は扱いません。
+- Windows が関連付けている拡張子でも、Linux 側のこの program の class があるもの（`Win4Wine.*`）は Linux が持ちます。
+  どのファイルにも右クリックの「Linux のアプリケーションで開く」が出ます。関連付けの無い拡張子と、拡張子の無いファイルは
+  `HKCR\Unknown` から Linux のアプリで開きます。
+- `.desktop` は `.lnk` と同じくショートカットです。クラスに `IsShortcut`（矢印）と `NeverShowExt`（`.desktop` を出さない）を付け、
+  「開く」は `linux-open` が `[Desktop Entry]` の `Exec`・`Path`・`Terminal` に従ってアプリを起動します。`Type=Link` は `URL` を開きます。
+- 登録したものは `C:\xp\linux-apps\file-associations.json` に記録し、`--remove` で元に戻します。セッションはシェルが
+  上がったあと（`shell-verbs` のあと）に 1 度動かします。`session.json` の `file_associations` が `"linux"` のときは、
+  Windows の関連付けより Linux を優先します。
 
 ## Windows の設定画面で Linux を設定する（`session/settings.c`）
 

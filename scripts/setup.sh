@@ -242,6 +242,9 @@ arch_packages() {
         # logon screens and the permission prompt, all in C (bridge-wm/*.c,
         # session/*.c, greeter/*.c; these packages have their headers)
         libxcb glib2 gdk-pixbuf2 librsvg pango cairo
+        # Linux file associations (session/file-associations.c): xdg-open and the
+        # MIME and desktop-entry databases
+        xdg-utils desktop-file-utils shared-mime-info
         # w4w (w4w/: prefix creation and media extraction): a release's binary,
         # or built with Go (installed only then)
         curl
@@ -400,6 +403,9 @@ else
         # session/*.c, greeter/*.c)
         libxcb1-dev libxcb-composite0-dev libxcb-damage0-dev libxcb-shape0-dev libxcb-xtest0-dev libxcb-randr0-dev
         libglib2.0-dev libgdk-pixbuf-2.0-dev libcairo2-dev libpango1.0-dev librsvg2-common
+        # Linux file associations (session/file-associations.c): xdg-open and the
+        # MIME and desktop-entry databases
+        xdg-utils desktop-file-utils shared-mime-info
         # w4w (w4w/: prefix creation and media extraction): a release's binary,
         # or built with Go (installed only then)
         curl ca-certificates xz-utils

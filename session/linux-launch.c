@@ -25,7 +25,15 @@
  * autoplay.exe --watch runs it). PATH is the
  * rest of the command line, as for --terminal. iso-mount beside this program
  * (session/iso-mount.c) asks UDisks2 and writes what came of it into a file;
- * Wine's mountmgr.sys, which follows UDisks2, gives the disc a drive letter. */
+ * Wine's mountmgr.sys, which follows UDisks2, gives the disc a drive letter.
+ *
+ * linux-launch.exe --open PATH opens FILE with the Linux desktop's native
+ * application: session/file-associations.c registers it for file types that
+ * Windows does not know, and it opens PATH through xdg-open. A .desktop file is
+ * a shortcut, as a .lnk is in Windows: linux-open beside this program
+ * (session/linux-open.c) starts the application of its [Desktop Entry] group.
+ * PATH is the rest of the command line, as for --terminal. An URL goes to
+ * xdg-open too. */
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -36,6 +44,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
+
+/* Wine's Unix code page, in which its Unix file names are. */
+#define CP_UNIXCP 65010
 
 /* The command line after the first argument, by the rules CommandLineToArgvW uses for it. */
 static WCHAR *arguments(WCHAR *line)
@@ -179,6 +190,186 @@ static char *unix_name(const WCHAR *path)
     return get ? get(path) : NULL;
 }
 
+static BOOL append_argument(WCHAR *line, size_t size, const char *name);
+
+static int failed_to_open(const WCHAR *path, DWORD error)
+{
+    WCHAR message[640];
+    _snwprintf(message, 640, T("%.400ls could not be opened (error %lu).",
+                               "%.400ls を開けませんでした (エラー %lu)。"), path, error);
+    message[639] = 0;
+    MessageBoxW(NULL, message, L"Linux", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    return 1;
+}
+
+/* Whether PATH has the extension EXT, ignoring case. */
+static BOOL has_extension(const WCHAR *path, const WCHAR *extension)
+{
+    size_t length = wcslen(path), extension_length = wcslen(extension);
+
+    return length >= extension_length && !wcsicmp(path + length - extension_length, extension);
+}
+
+/* Whether PATH is a URI with a scheme (http:, mailto:, foo:bar), rather than a
+ * drive path such as C:\file. */
+static BOOL is_uri(const WCHAR *path)
+{
+    const WCHAR *p = path;
+
+    if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z'))) return FALSE;
+    for (p++; (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
+                *p == '+' || *p == '-' || *p == '.'; p++) {}
+    if (*p != ':') return FALSE;
+    /* C:file and C:\file are drive paths, not one-letter schemes. */
+    if (p == path + 1) return FALSE;
+    return TRUE;
+}
+
+/* Append NAME, a program in /usr/bin, to LINE as its Unix path; returns FALSE
+ * when it is not there. */
+static BOOL append_program(WCHAR *line, size_t size, const WCHAR *name)
+{
+    WCHAR path[MAX_PATH];
+    char *unix;
+    BOOL ok = FALSE;
+
+    wcscpy(path, L"Z:\\usr\\bin\\");
+    wcscat(path, name);
+    if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES && (unix = unix_name(path)))
+    {
+        ok = append_argument(line, size, unix);
+        HeapFree(GetProcessHeap(), 0, unix);
+    }
+    return ok;
+}
+
+/* Open PATH, a file or URL, with the Linux desktop's association. A .desktop
+ * file starts the application of its [Desktop Entry] group (linux-open beside
+ * this program, or in C:\xp\linux-apps); another file goes to xdg-open, as do
+ * URLs. */
+/* linux-open beside this program, or in C:\xp\linux-apps, as its Unix name;
+ * NULL without one. */
+static char *open_helper(void)
+{
+    static WCHAR program[MAX_PATH];
+    DWORD size;
+    char *helper = NULL;
+
+    size = GetModuleFileNameW(NULL, program, MAX_PATH);
+    if (size && size < MAX_PATH - 16 && wcsrchr(program, '\\'))
+    {
+        wcscpy(wcsrchr(program, '\\') + 1, L"linux-open");
+        if (GetFileAttributesW(program) != INVALID_FILE_ATTRIBUTES)
+            helper = unix_name(program);
+    }
+    if (!helper && GetFileAttributesW(L"C:\\xp\\linux-apps\\linux-open") != INVALID_FILE_ATTRIBUTES)
+    {
+        wcscpy(program, L"C:\\xp\\linux-apps\\linux-open");
+        helper = unix_name(program);
+    }
+    return helper;
+}
+
+static int open_path(WCHAR *path, BOOL force_desktop)
+{
+    static WCHAR line[20000];
+    WCHAR full[MAX_PATH];
+    DWORD size, attributes;
+    char *name = NULL, *helper = open_helper(), *wide = NULL;
+    BOOL desktop;
+
+    path = unquoted(path);
+    if (!*path) return 2;
+
+    /* A URI is not a file: ShellExecute sends protocols here too. */
+    if (is_uri(path))
+    {
+        size_t length = WideCharToMultiByte(CP_UNIXCP, 0, path, -1, NULL, 0, NULL, NULL);
+        if (!length || !(wide = malloc(length))) return failed_to_open(path, ERROR_NOT_ENOUGH_MEMORY);
+        WideCharToMultiByte(CP_UNIXCP, 0, path, -1, wide, length, NULL, NULL);
+        wcscpy(line, L"/usr/bin/env -u WINEDEBUG ");
+        if (helper)
+        {
+            if (!append_argument(line, 20000, helper) || !append_argument(line, 20000, wide))
+            {
+                free(wide);
+                HeapFree(GetProcessHeap(), 0, helper);
+                return failed_to_open(path, ERROR_BUFFER_OVERFLOW);
+            }
+        }
+        else if (!append_program(line, 20000, L"xdg-open") &&
+                 (!append_program(line, 20000, L"gio") || !append_argument(line, 20000, "open")))
+        {
+            free(wide);
+            return failed_to_open(path, ERROR_FILE_NOT_FOUND);
+        }
+        if (!helper && !append_argument(line, 20000, wide))
+        {
+            free(wide);
+            return failed_to_open(path, ERROR_BUFFER_OVERFLOW);
+        }
+        free(wide);
+        HeapFree(GetProcessHeap(), 0, helper);
+        return start(line, NULL);
+    }
+
+    size = GetFullPathNameW(path, MAX_PATH, full, NULL);
+    attributes = size && size < MAX_PATH ? GetFileAttributesW(full) : INVALID_FILE_ATTRIBUTES;
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+    {
+        HeapFree(GetProcessHeap(), 0, helper);
+        return failed_to_open(path, GetLastError());
+    }
+    if (!(name = unix_name(full)))
+    {
+        HeapFree(GetProcessHeap(), 0, helper);
+        return failed_to_open(path, ERROR_FILE_NOT_FOUND);
+    }
+    desktop = force_desktop ||
+              (!(attributes & FILE_ATTRIBUTE_DIRECTORY) && has_extension(full, L".desktop"));
+
+    wcscpy(line, L"/usr/bin/env -u WINEDEBUG ");
+    if (helper)
+    {
+        /* linux-open decides between a .desktop entry and xdg-open, and falls
+         * back to GIO where xdg-open cannot start the application. */
+        if (!append_argument(line, 20000, helper) ||
+            (force_desktop && !append_argument(line, 20000, "--desktop")) ||
+            !append_argument(line, 20000, name))
+        {
+            HeapFree(GetProcessHeap(), 0, name);
+            HeapFree(GetProcessHeap(), 0, helper);
+            return failed_to_open(path, ERROR_BUFFER_OVERFLOW);
+        }
+    }
+    else if (desktop)
+    {
+        if (!append_program(line, 20000, L"gio") || !append_argument(line, 20000, "launch") ||
+            !append_argument(line, 20000, name))
+        {
+            HeapFree(GetProcessHeap(), 0, name);
+            return failed_to_open(path, ERROR_BUFFER_OVERFLOW);
+        }
+    }
+    else
+    {
+        if (!append_program(line, 20000, L"xdg-open") &&
+            (!append_program(line, 20000, L"gio") || !append_argument(line, 20000, "open")))
+        {
+            HeapFree(GetProcessHeap(), 0, name);
+            return failed_to_open(path, ERROR_FILE_NOT_FOUND);
+        }
+        if (!append_argument(line, 20000, name))
+        {
+            HeapFree(GetProcessHeap(), 0, name);
+            return failed_to_open(path, ERROR_BUFFER_OVERFLOW);
+        }
+    }
+    HeapFree(GetProcessHeap(), 0, name);
+    HeapFree(GetProcessHeap(), 0, helper);
+    return start(line, NULL);
+}
+
 static int terminal(WCHAR *path)
 {
     /* The session's debug channels and font configuration are not for the
@@ -216,9 +407,6 @@ static int terminal(WCHAR *path)
  * without the disc's label and an empty address bar, and keeps them. On the
  * EeePC 0.3 s and 0.8 s were too short and 1.5 s enough. */
 #define SETTLE_MS 2000
-
-/* Wine's Unix code page, in which its Unix file names are. */
-#define CP_UNIXCP 65010
 
 /* Wine's own request to mountmgr.sys (include/ddk/mountmgr.h): what a drive letter stands for. */
 #define IOCTL_MOUNTMGR_QUERY_UNIX_DRIVE CTL_CODE('m', 33, METHOD_BUFFERED, FILE_READ_ACCESS)
@@ -469,6 +657,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int s
     static const WCHAR unreachable_option[] = L"--unreachable ";
     static const WCHAR terminal_option[] = L"--terminal ";
     static const WCHAR mount_option[] = L"--mount-iso ";
+    static const WCHAR open_option[] = L"--open ";
+    static const WCHAR desktop_option[] = L"--desktop ";
     /* The XP session's debug channels are for its own logs, not for Linux programs. */
     static const WCHAR prefix[] = L"/usr/bin/env -u WINEDEBUG ";
     WCHAR *rest = arguments(GetCommandLineW()), *line;
@@ -481,6 +671,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int s
         return terminal(rest + wcslen(terminal_option));
     if (!wcsncmp(rest, mount_option, wcslen(mount_option)))
         return mount_iso(rest + wcslen(mount_option));
+    if (!wcsncmp(rest, open_option, wcslen(open_option)))
+        return open_path(rest + wcslen(open_option), FALSE);
+    if (!wcsncmp(rest, desktop_option, wcslen(desktop_option)))
+        return open_path(rest + wcslen(desktop_option), TRUE);
     if (!*rest || !(line = malloc(length * sizeof(WCHAR)))) return 2;
     wcscpy(line, prefix);
     wcscat(line, rest);

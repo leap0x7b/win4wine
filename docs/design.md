@@ -60,6 +60,11 @@ prefix を作り、そのシェルの DLL はそのシェルのプロセスに�
 - **WM は枠を描きません。** Linux の窓の XP の枠は、proxy.exe が作る Win32 の窓に Wine が描きます。XP の見た目を自分で
   まねて描くのではなく、Wine と利用者のテーマで本物の XP の枠を描くためです（[architecture.md](architecture.md)）。
 - **XP のタスクバーは Linux の窓を Win32 の窓として扱います。** そのために、proxy が窓ごとに代理の窓を持ちます。
+- **Linux のファイルの関連付けは、Windows のレジストリに Linux の既定のアプリのクラスを作ります。** 開くのは
+  `linux-launch.exe --open` から `xdg-open` に任せ、`.desktop` は `.lnk` と同じ属性（`IsShortcut`、`NeverShowExt`）と
+  専用の起動（`linux-open`）でショートカットにします。逆向きにも、Windows の関連付けから Linux の desktop entry と
+  既定のアプリを作ります。URI（`x-scheme-handler/NAME` と `URL Protocol`）も同じ向きで扱います。両方に利用者自身の
+  関連付けがある種類は、どちらも変えません。この program が作った mirror だけを Windows の変更に合わせて更新・削除します。
 - **WM と proxy はイベントでだけ動きます。** 以前は周期的に確かめていて、枠の追従が遅れていました。X のイベントと
   inotify、Win32 の WinEvent で起きるようにして、遅れを約 11 ms にしました（「40. WM と proxy のイベント駆動化」）。
 - WM は Python のままです。言語を変えても遅れの原因（周期的な確認と、X への問い合わせ）は残るためです。

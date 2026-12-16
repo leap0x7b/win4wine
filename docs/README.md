@@ -2,7 +2,7 @@
 
 | 文書 | 内容 |
 |---|---|
-| [architecture.md](architecture.md) | 仕組み。部品の役割、WM と proxy と IPC、Linux の窓の XP の枠、トレイ、セッション、ログイン画面、DPI |
+| [architecture.md](architecture.md) | 仕組み。部品の役割、WM と proxy と IPC、Linux の窓の XP の枠、トレイ、セッション、Linux のファイルの関連付け、ログイン画面、DPI |
 | [design.md](design.md) | 設計の要点。どの部品を XP のものにしたか、守っていることとその理由 |
 | [patches.md](patches.md) | Wine の 389 本のパッチの一覧、opt-in の判定、並び順、書式、足し方 |
 | [development.md](development.md) | 開発の手順。chroot でのビルド、試験、手作業での導入、既存の環境の更新 |

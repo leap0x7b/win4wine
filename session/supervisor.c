@@ -83,7 +83,7 @@ static struct {
     char *cursor_theme;
     char *linux_font;
     bool linux_menu;
-    Json *network_places, *removable;
+    Json *file_associations, *network_places, *removable;
     Proc *network, *menu, *pinned, *mounter, *drive_watch, *shares, *welcome, *wm;
     GArray *due;
     bool composite;
@@ -799,6 +799,33 @@ static void start_shell_verbs(void)
     }
     g_free(verbs);
     g_free(launch);
+}
+
+/* Once the shell is up: the Linux desktop's file associations, and .desktop
+ * files as shortcuts (session/file-associations.c). After shell-verbs, which
+ * registers .iso files, so that .iso stays its own. */
+static void start_file_associations(void)
+{
+    char *sync = bridge("file-associations"), *launch = bridge("linux-launch.exe"), *open = bridge("linux-open");
+    bool remove = S.file_associations && S.file_associations->type == J_BOOL && !S.file_associations->boolean;
+    bool prefer = S.file_associations && S.file_associations->type == J_STRING &&
+                  !g_ascii_strcasecmp(S.file_associations->string, "linux");
+
+    if (!is_executable(sync) || (!remove && (!is_file(launch) || !is_executable(open)))) {
+        say("file-associations or linux-open is not built (bridge-wm/build.sh); no Linux file associations");
+        goto done;
+    }
+    char **command = strv_new(sync, S.prefix, "--wine", S.wine, NULL);
+    if (remove)
+        strv_append(&command, "--remove");
+    else if (prefer)
+        strv_append(&command, "--prefer-linux");
+    spawn(command, "file-associations");
+    g_strfreev(command);
+done:
+    g_free(sync);
+    g_free(launch);
+    g_free(open);
 }
 
 /* Once the shell is up: the network drives to be reconnected at logon, as
@@ -1613,8 +1640,9 @@ static void run(void)
                 start_removable();
                 /* One at a time, while the desktop is already usable */
                 Due tasks[] = { { 5, start_linux_menu }, { 8, start_shell_verbs }, { 9, reconnect_drives },
-                                { 10, start_drive_watch }, { 11, start_autorun },
-                                { 12, start_shares }, { 15, start_network_places }, { 30, pin_recent } };
+                                { 10, start_drive_watch }, { 11, start_autorun }, { 12, start_shares },
+                                { 13, start_file_associations }, { 15, start_network_places },
+                                { 30, pin_recent } };
                 later(tasks, G_N_ELEMENTS(tasks));
             }
             if (ready && has_tray)
@@ -1859,6 +1887,18 @@ static void setup(const char *config_path)
     /* Devices on the local network in My Network Places (session/network-places.c):
      * true, false, or its options ("show", "limit", "grace"). */
     static Json yes = { .type = J_BOOL, .boolean = true };
+    /* The Linux desktop's file associations and .desktop shortcuts
+     * (session/file-associations.c): true (Linux only for types Windows does
+     * not know), false (take them back), or "linux" (Linux also takes types
+     * that Windows associates). */
+    S.file_associations = json_get(S.config, "file_associations");
+    if (!S.file_associations)
+        S.file_associations = &yes;
+    if (S.file_associations->type != J_BOOL && S.file_associations->type != J_STRING)
+        fatal("Invalid file_associations");
+    if (S.file_associations->type == J_STRING && g_ascii_strcasecmp(S.file_associations->string, "linux") &&
+        g_ascii_strcasecmp(S.file_associations->string, "windows"))
+        fatal("Invalid file_associations");
     S.network_places = json_get(S.config, "network_places");
     if (!S.network_places)
         S.network_places = &yes;

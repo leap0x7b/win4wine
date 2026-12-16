@@ -259,6 +259,7 @@ scripts/setup.sh --shell reactos --box64-libs /path/to/debian/usr/lib/x86_64-lin
 | `input_method` | `fcitx5`（英語版の XP では無し） | 入力メソッド。省くと起動しません |
 | `linux_font` | `MS UI Gothic`（英語版の XP と、英語の ReactOS・Windows 7 のシェルでは `Tahoma`） | Linux のアプリのフォント。`null` で変えません |
 | `linux_menu` | `true` | Linux のアプリをスタートメニューに入れます |
+| `file_associations` | `true` | Windows が知らないファイルを Linux の既定のアプリで開き、ファイルと URI の関連付けを Windows と Linux の両方向に反映し、`.desktop` を `.lnk` と同じくショートカットにします。`false` で登録を取り消します。`"linux"` では、Windows が関連付けている種類も Linux の既定のアプリにします（`.exe`、`.lnk`、`.msi` などのプログラムはそのままです） |
 | `welcome_screen` | `true` | ログイン後とログオフ中に XP の画面（Windows 7 のシェルでは「ようこそ」「ログオフしています」など）を出します |
 | `cursor_theme` | `win4wine-xp` | カーソルのテーマ。`null` で使いません |
 | `shutdown_command`, `reboot_command` | `systemctl --no-ask-password poweroff` / `reboot` | 終了オプションで実行するコマンド |

@@ -75,6 +75,10 @@ helper netdrive-watch session/netdrive-watch.c glib-2.0
 # that runs it again after a change.
 helper linux-apps session/linux-apps.c "gio-2.0 gdk-pixbuf-2.0" -I"$root/session" "$root/session/w4w.c" -lm
 helper linux-apps-watch session/linux-apps-watch.c glib-2.0
+# The shell's Linux file associations, and the opener of a .desktop file
+# (session/file-associations.c, session/linux-open.c).
+helper file-associations session/file-associations.c gio-unix-2.0 -I"$root/session" "$root/session/w4w.c" -lm
+helper linux-open session/linux-open.c gio-unix-2.0
 # "Mount" on .iso files: linux-launch.exe runs it from the prefix.
 helper iso-mount session/iso-mount.c gio-2.0
 # The ReactOS and Windows 7 shells' "Open in Linux Terminal" and "Mount".

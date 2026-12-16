@@ -29,6 +29,7 @@ case ${1:-help} in
         sudo chroot "$fs" apt-get install -y --no-install-recommends \
             build-essential flex bison pkg-config git ca-certificates gettext \
             golang-go python3 python3-xlib cabextract p7zip-full xvfb xauth xterm x11-utils xdotool imagemagick \
+            xdg-utils desktop-file-utils shared-mime-info \
             python3-gi-cairo gir1.2-pango-1.0 \
             libx11-dev libxext-dev libxrender-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxcomposite-dev \
             libfreetype-dev libfontconfig-dev libgnutls28-dev libgl-dev libasound2-dev libpulse-dev libdbus-1-dev \

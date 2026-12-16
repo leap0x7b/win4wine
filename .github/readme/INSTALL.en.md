@@ -261,6 +261,7 @@ Restart the display manager (or reboot).
 | `input_method` | `fcitx5` (none for English XP) | the input method; leave it out to start none |
 | `linux_font` | `MS UI Gothic` (`Tahoma` for English XP and for the ReactOS and Windows 7 shells in English) | font of Linux applications; `null` leaves it alone |
 | `linux_menu` | `true` | list Linux applications in the Start menu |
+| `file_associations` | `true` | open files Windows does not know with the Linux desktop's application, sync file and URI associations both ways, and make `.desktop` files shortcuts as `.lnk` files are. `false` removes the registrations. `"linux"` lets the Linux default take over types Windows associates too (programs such as `.exe`, `.lnk` and `.msi` stay as they are) |
 | `welcome_screen` | `true` | show XP's screens after login and while logging off (Windows 7's "Welcome", "Logging off" and so on for the Windows 7 shell) |
 | `cursor_theme` | `win4wine-xp` | cursor theme; `null` for none |
 | `shutdown_command`, `reboot_command` | `systemctl --no-ask-password poweroff` / `reboot` | commands run by Turn Off Computer |
