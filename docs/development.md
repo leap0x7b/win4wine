@@ -17,6 +17,7 @@
 | `tests/` | 統合試験と、Wine と実際の XP の両方で動かす公開 API のプローブ（C） |
 | `xp-explorer/helpers/` | XP のシェルの補助プログラム: 通知領域（`xptray.c`）、自動再生（`autoplay.c`）、Linux の列と「Linux の端末で開く」（`linuxcols.c`）、ネットワーク プロバイダー（`linuxnp.c`）、共有とアカウントのプロバイダー（`linuxshare.c`、`linuxaccounts.c`）、「ユーザー アカウント」の入口（`linuxusers.c`） |
 | `resources/` | 自前のアイコン（.iso のアイコンなど）。描き方はリポジトリの直下の `XP-Style Icon Guide.md` |
+| `themes/`、`icons/` | xfce-winxp-tc から取り込んだ XP の Linux アプリ用の GTK テーマ（`themes/luna/blue`、`themes/native`）とアイコン テーマ（`icons/luna`）。`themes/install.sh` が入れる（[themes/README.md](../themes/README.md)） |
 | `localres/`, `.local/` | ISO、取り出したファイル、prefix、ビルド、ログ、画面。**Git の管理外です** |
 
 ## Git の設定
@@ -26,7 +27,8 @@ git config core.hooksPath .githooks
 ```
 
 コミット前の検査（`w4w check-staged`）は、`localres/`・`.local/` のファイル、PE、レジストリのハイブ、字体、NUL を含む
-バイナリを拒否します（`git add -f` でも拒否します）。例外は `docs/images/` の PNG（README のスクリーンショット）だけです。
+バイナリを拒否します（`git add -f` でも拒否します）。例外は `docs/images/` の PNG（README のスクリーンショット）、
+`resources/` の `.ico`、`themes/` と `icons/` の取り込んだテーマとアイコンの PNG だけです。
 
 ## chroot での開発環境
 
@@ -126,6 +128,7 @@ wlroots は `SOURCE/subprojects/wlroots` に `wayland/patches/wlroots` を当て
 | `tests/font_parser.py`, `tests/workarea.py`, `tests/dpi_settings.py`, `tests/box64_wine.py` | 単体の試験 |
 | `cd w4w && go test ./...` | `w4w` の単体の試験。Wine は使わず、偽の `wine`（`internal/testkit`）が受けた引数と .reg を確かめます: registry profile の言語ごとの値（`internal/registry`）、取り出したファイルの言語の判断（`internal/media`）、新しい prefix のフォントの設定と `w4w display`（`internal/create`、`internal/display`）、ReactOS の DLL のバイトの直しと設定画面の初めの値（`internal/reactos`。リリースのファイルを使う試験は `.local/assets-reactos` か `W4W_REACTOS_ASSETS` が無ければ飛ばします）、Windows 7 のインターフェイスのプロキシ（`internal/win7`）、パッチの適用（`internal/patchstate`）、共有の権限（`internal/sharerights`）、変わっていないファイルの記録（`internal/samefile`）など |
 | `tests/xp_language.py [ja=ASSETS] [en=ASSETS] [de=ASSETS]` | 取り出したファイルの言語を `w4w media` が正しく判断するか。ASSETS が無ければ飛ばします |
+| `python3 tests/linux_theme.py` | XP シェルの Linux アプリのテーマ（`session/theme.c`、`themes/install.sh`）。prefix の `ThemeManager` からテーマを選び、一時的な `--dest` にテーマとアイコンを入れて、CSS・gtkrc・アイコンのリンクを確かめます（Wine も root も不要） |
 | `tests/extraction_integration.py [ASSETS]` | `w4w extract` でインストール済みの Windows ディレクトリから取り出す（ASSETS が無ければ飛ばします） |
 | `tests/removable.py`, `tests/iso_mount.py`, `tests/smb_connect.py`, `tests/smb_share.py`, `tests/netdrive_watch.py`, `tests/network_places.py`, `tests/samba_setup.py`, `tests/account*.py`, `tests/polkit_agent.py`, `tests/permission_prompt.py ASSETS...` と `tests/permission_drive.py ASSETS`（管理者のパスワードの画面 `greeter/permission.c`。前者は描く内容を XP・ReactOS・Windows 7 の展開先ごとに、後者は入力と polkit の補助プログラムとのやり取りを、どちらも X なしで）, `tests/screen_guard.py`, `tests/logind_watch.py`, `tests/logoff.py`, `tests/posix_acl.py`, `tests/wine_dacl.py`, `tests/dacl_backup.py`, `tests/linuxcols.py`, `tests/keyboard.py`, `tests/shell_verbs.py`, `tests/settings_helper.py` | LunaticOS から入った部分の単体の試験（`shell-verbs` は ReactOS と Windows 7 のシェルの右クリックの項目）。Wine も root も使わず、偽のコマンドと作った prefix で動きます（`tests/idle_watch.py BINARY` は Xvfb で `session/idle-watch.c` を、`tests/tray_host.py` は `dbus-run-session` の中で）。C のプログラム（`removable`、`network-places`、`netdrive-watch`、`polkit-agent`、`logind-watch`、`linux-apps-watch`、`iso-mount`、`shell-verbs`、`network-shortcuts`、`smb-connect`、`smb-share`、`account`、`win4wine-account`、`account-setup`、`samba-setup`）の試験は、`.local/bridge` にビルドしたものを、私用の D-Bus に立てた UDisks2、Avahi、polkitd、logind の代役などに対して動かします |
 | `tests/file_acl.py`, `tests/netbrowse.c`, `tests/netdrive.c`, `tests/netshare.c`, `tests/print-*.c`, `tests/cups-calls.c` | アクセス権、ネットワーク、プリンタのプローブ。XP のセッションと、決まった共有とパスワードの Samba のサーバーや CUPS のキューが要るものがあります（それぞれの先頭に書いてあります）。アクセス権を変えるものは、コンテナか仮想マシンで動かします |
@@ -155,6 +158,7 @@ Arch / CachyOS などで、いま使っているデスクトップ（KDE など�
 
 ```sh
 ./session/install.sh                         # /usr/local/bin/xp-shell-session と xsessions の登録
+./themes/install.sh                          # XP シェルの Linux アプリ用のテーマとアイコン
 ./session/install.sh --wayland .local/labwc-install/bin/labwc   # 任意: Wayland のセッションも（labwc は wayland/build.sh で）
 ./greeter/install.sh /absolute/path/assets   # 任意: ようこそ画面
 ```

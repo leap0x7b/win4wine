@@ -259,6 +259,17 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   終了・再起動では `session.json` の `shutdown_command`・`reboot_command` を実行します。
 - 環境: Wine と Linux のアプリの `PATH` の先頭にセッションの Wine を置きます。日本語入力の変数（`XMODIFIERS` など）、
   字体の設定（`linux_font` の fontconfig）、DPI の設定（下の「DPI」）、カーソルのテーマも入れます。
+- XP シェルの Linux のアプリの見た目（`session/theme.c`、`themes/`）: xfce-winxp-tc から取り込んだ Luna と
+  Classic の GTK テーマ（GTK 2・3）と XP のアイコン テーマを `themes/install.sh` が `/usr/share/themes` と
+  `/usr/share/icons` に入れます。supervisor は prefix の `HKCU\Software\Microsoft\Windows\CurrentVersion\ThemeManager`
+  （`ThemeActive` と `DllName`）から今の見た目を読み、Luna なら `win4wine-xp-luna`、Classic なら `win4wine-xp-classic` を
+  選びます。Linux のアプリには `GTK_THEME`、`GTK2_RC_FILES`、`WIN4WINE_ICON_THEME`（スタートメニューのアイコンを作る
+  `linux-apps` が読む）と、Qt の GTK プラットフォーム テーマがあれば `QT_QPA_PLATFORMTHEME=gtk3` を渡し、
+  GTK には XSETTINGS（`session/xsettings.c`）で `Net/ThemeName`、`Net/IconThemeName`、`Gtk/FontName`、
+  `Gtk/DecorationLayout` も渡します。フォントは既に fontconfig で prefix の XP の字体（日本語版は MS UI Gothic 9、
+  英語版は Tahoma 8）を使い、`Gtk/FontName` でその大きさも合わせます。カーソル（`win4wine-xp`）と壁紙・ログオン画面は
+  これまでどおり利用者の XP のメディアから作ります。**いまは XP のシェルだけ**に使い、Windows 2000・Windows 7・
+  ReactOS のシェルはそれぞれの土台にする予定です（Windows 2000 には Classic の部品を再利用できます）。
   Wine のプログラムの変数（prefix、`WIN4WINE_EXTERNAL_SHELL` などの opt-in、`WINEDLLOVERRIDES`、ロケール）は
   `session/shells.c` が組み立て、supervisor と `win4wine-wine`（`session/wine.c`、`~/.local/bin` に入れます）が使います。
   `win4wine-wine` は、
@@ -277,7 +288,8 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
 - XDG の `applications` の desktop entry を読み、表示するアプリごとに、prefix の共通の Programs にショートカットを置きます。
   名前には ` (Linux)` を付け、分類（Categories）から XP のフォルダ（アクセサリ、インターネットなど）に入れます。
 - ショートカットの先は `linux-launch.exe`（`session/linux-launch.c`）で、`/usr/bin/env` 経由で Linux のプログラムを起動します。
-  アイコンはアイコンテーマから .ico を作ります。
+  アイコンはアイコンテーマから .ico を作ります。XP のシェルでは supervisor が `WIN4WINE_ICON_THEME` で
+  XP のアイコン テーマ（`win4wine-xp-icons`）を渡すので、Linux のアプリのショートカットも XP のアイコンになります。
 - 作ったものは `C:\xp\linux-apps\state.json` に記録し、消えたアプリの分だけを片付けます。セッション中は
   `session/linux-apps-watch.c` が inotify で見張り、パッケージの導入・削除のたびに `linux-apps.c` を起動し直します。
 
@@ -526,6 +538,7 @@ LunaticOS の開発用の Docker の環境、「the EeePC」は LunaticOS の作
   セッションは Linux のアプリに `XCURSOR_THEME` で渡し、GTK には XSETTINGS（`session/xsettings.c`。`Gtk/CursorThemeName`）でも
   渡します。GTK は利用者の `~/.config/gtk-3.0/settings.ini` のカーソルテーマ（KDE Plasma などが書きます）を `XCURSOR_THEME` より
   優先しますが、XSETTINGS はそれより優先します。ほかの XSETTINGS のマネージャがあればそれに任せます。ReactOS と Windows 7 のシェルも同じです。
+  XP のシェルでは同じ XSETTINGS と環境変数で Linux のアプリのテーマ・アイコン・フォントも渡します（上の「セッション」）。
 
 ## DPI
 

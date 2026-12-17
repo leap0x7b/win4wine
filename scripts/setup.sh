@@ -471,6 +471,14 @@ else
     fi
 fi
 
+# The XP shell's Linux applications use the imported xfce-winxp-tc themes and
+# icons (Luna or Classic, following the theme chosen later). Other shells keep
+# their own base for now.
+if [[ $shell == xp ]]; then
+    step 'Linux application theme'
+    "$root/themes/install.sh"
+fi
+
 # A sound server installed above starts with the next logon; the user's
 # systemd may outlive it (another session, lingering), so start it now when
 # nothing answers yet.
@@ -823,7 +831,7 @@ if [[ $shell == xp ]]; then
     if ! "$w4w" extras "$prefix" --check "$wine"; then
         printf 'Adding the XP Explorer additions (log: .local/prefix.log)\n'
         WINEPREFIX=$prefix "$(dirname "$wine")/wineserver" -k 2>/dev/null || true
-        xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+        WIN4WINE_ICON_THEME=win4wine-xp-icons xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
             "$1/.local/bin/w4w" extras "$2" --wine "$3" &&
             "$1/.local/bridge/linux-apps" "$2" --wine "$3" &&
             "$1/.local/bin/w4w" pins "$2" --wine "$3"' _ "$root" "$prefix" "$wine" \
@@ -977,7 +985,7 @@ elif [[ $wayland == yes && $shell == win7 ]]; then
 elif [[ $wayland == yes && $shell == win2k ]]; then
     "$root/session/install.sh" --win2k --wayland "$labwc"
 elif [[ $wayland == yes ]]; then
-    "$root/session/install.sh" --wayland "$labwc"
+    WIN4WINE_THEMES_INSTALLED=1 "$root/session/install.sh" --wayland "$labwc"
 elif [[ $shell == reactos ]]; then
     "$root/session/install.sh" --reactos
 elif [[ $shell == win7 ]]; then
@@ -985,7 +993,7 @@ elif [[ $shell == win7 ]]; then
 elif [[ $shell == win2k ]]; then
     "$root/session/install.sh" --win2k
 else
-    "$root/session/install.sh"
+    WIN4WINE_THEMES_INSTALLED=1 "$root/session/install.sh"
 fi
 
 step 'Virtual machines'

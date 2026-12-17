@@ -52,8 +52,8 @@ scripts/setup.sh --media /path/to/WindowsXPSP3.iso --greeter
 |---|---|
 | `--media PATH` | the XP ISO or Windows directory (required); with `--shell win7`, a Windows 7 SP1 x64 ISO; with `--shell win2k`, a Windows 2000 SP4 ISO |
 | `--greeter` | make the login screen XP's Welcome screen (LightDM becomes the display manager) |
-| `--no-greeter` | keep the current login screen (default); only XP's cursors are installed |
-| `--theme luna\|classic` | `luna` (default: XP's "Windows XP" theme, the XP-style Start menu, the Bliss wallpaper) or `classic` (XP's "Windows Classic" theme, the classic Start menu, no wallpaper) |
+| `--no-greeter` | keep the current login screen (default); only XP's cursors and the Linux applications' XP theme and icons are installed |
+| `--theme luna\|classic` | `luna` (default: XP's "Windows XP" theme, the XP-style Start menu, the Bliss wallpaper) or `classic` (XP's "Windows Classic" theme, the classic Start menu, no wallpaper); in the XP shell the Linux applications' theme and icons follow it too |
 | `--dpi N` | the screen's DPI (XP's "DPI setting"): 96 (normal), 120 (large) or any value from 19 to 480; for the XP shell, the Linux applications in its session and the Welcome screen |
 | `--wayland` | also install the Wayland session "XP Shell (Wine, Wayland)" (builds labwc and wlroots): a scale per monitor, scales such as 125% or 150%, XP frames for Wayland applications; with `--greeter` it becomes the Welcome screen's default session. **Even more experimental than the X11 session** (tested less, with known limits; [docs/wayland.md](../../docs/wayland.md)) |
 | `--wine-install DIR` | use a Wine built on another Debian 13 machine (a copy of its `.local/wine-install`) instead of building it here |
@@ -71,23 +71,25 @@ If it fails, just run it again: finished steps are skipped. Everything it builds
 ## 2. What the script does
 
 1. Installs packages (Wine's build dependencies, Xorg, fcitx5 + Mozc, …), and LightDM if there is no display manager.
-2. Sets up Wine (`.local/wine-install`). From a release's tag it downloads the Wine and w4w built for that release, checked against the release's SHA256SUMS: Wine for x86_64 (run under Box64 on ARM64, see "ARM64
+2. Installs the Linux applications' XP themes and icons imported from xfce-winxp-tc (Luna, classic and the XP icon theme)
+   into `/usr/share/themes` and `/usr/share/icons` (`themes/install.sh`). Other shells are left alone.
+3. Sets up Wine (`.local/wine-install`). From a release's tag it downloads the Wine and w4w built for that release, checked against the release's SHA256SUMS: Wine for x86_64 (run under Box64 on ARM64, see "ARM64
    machines" below) or i386 (untested). Elsewhere (master, for example) it fetches
    Wine 11.0, applies the patches and builds it (about 90 minutes on 4 cores; log in `.local/wine-build.log`). While it builds, only the step, the number and share of files compiled, an estimate of the time left and the last few lines of output are shown.
-3. Builds the bridge (the WM, the tray bridge and the proxy windows). The WM (`bridge-wm/wm.c`) and the tray bridge
+4. Builds the bridge (the WM, the tray bridge and the proxy windows). The WM (`bridge-wm/wm.c`) and the tray bridge
    (`bridge-wm/tray.c`) need gcc and the headers of libxcb, GLib and GdkPixbuf (setup.sh installs them); the setup stops
    if they do not build.
-4. Extracts only the needed files from the ISO (`.local/assets`), and finds out the XP's language (Japanese or English).
-5. Generates the locale of that language (`ja_JP.UTF-8` or `en_US.UTF-8`).
-6. Creates the XP prefix (`.local/prefix`), with that XP's fonts and settings (see "English XP" below).
-7. Writes `~/.config/win4wine/session.json` and registers the session "XP Shell (Wine, X11)".
-8. On a virtual machine whose virtual graphics card is slow to read back from (QEMU's standard VGA, Hyper-V, VirtualBox's
+5. Extracts only the needed files from the ISO (`.local/assets`), and finds out the XP's language (Japanese or English).
+6. Generates the locale of that language (`ja_JP.UTF-8` or `en_US.UTF-8`).
+7. Creates the XP prefix (`.local/prefix`), with that XP's fonts and settings (see "English XP" below).
+8. Writes `~/.config/win4wine/session.json` and registers the session "XP Shell (Wine, X11)".
+9. On a virtual machine whose virtual graphics card is slow to read back from (QEMU's standard VGA, Hyper-V, VirtualBox's
    VBoxVGA and VBoxSVGA), makes X draw in memory first (`/etc/X11/xorg.conf.d/20-win4wine-shadowfb.conf`, modesetting's
    ShadowFB). Moving windows then costs the X server about half or less. It applies to every X session of the machine.
    `--no-shadowfb` skips it; virtio-gpu and VMware's virtual cards are left as they are.
-9. With `--greeter`, installs XP's Welcome screen, and the PAM file the XP shell's lock screen uses
+10. With `--greeter`, installs XP's Welcome screen, and the PAM file the XP shell's lock screen uses
    (`/etc/pam.d/win4wine-lock`).
-10. With `--wayland`, builds labwc and wlroots with their patches (`.local/labwc-install`; log in `.local/labwc-build.log`)
+11. With `--wayland`, builds labwc and wlroots with their patches (`.local/labwc-install`; log in `.local/labwc-build.log`)
    and registers the session "XP Shell (Wine, Wayland)" too.
 
 For USB sticks, network drives and sharing, user accounts and printers (features from LunaticOS) it also changes the
@@ -299,6 +301,7 @@ session's Wine is not running: log off first.
 4. Log out of the console with `exit`, press Ctrl+Alt+F7 for the login screen and log in again.
 
 - A theme brings its wallpaper, as choosing a theme on XP does (none for classic, Bliss for luna).
+  In the XP shell, the Linux applications' GTK theme and icon theme follow it from the next login too.
 - Steps already done are skipped, so later runs are quick (Wine is rebuilt only where its patches changed).
 - A higher DPI makes text and metrics larger while icons stay 32×32, as on XP. Linux applications get the same DPI for their
   text (GTK also doubles its widgets from 192).

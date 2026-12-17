@@ -34,7 +34,8 @@
 | Windows 7 | Windows 7 SP1（x64）の ISO | ベーシック、クラシック |
 | ReactOS | 不要（公式のリリースを自動で取得） | クラシック |
 
-Microsoft のファイルは同梱していません。お手元の ISO から、必要なファイルだけを取り出して使います。
+Windows の画面・フォント・カーソルなどのファイルは同梱していません。お手元の ISO から、必要なファイルだけを取り出して使います。
+Linux アプリ用のテーマとアイコンの画像だけは xfce-winxp-tc から取り込んでいます（[themes/README.md](themes/README.md)）。
 どのシェルも日本語版と英語版のメディアに対応しています。
 
 ## スクリーンショット
@@ -109,6 +110,8 @@ Microsoft のファイルは同梱していません。お手元の ISO から�
 **見た目**
 - ログオン画面、ロック画面、スクリーンセーバーもそれぞれの Windows のもの（ログオン画面は任意）
 - コントロールパネルの個人設定や画面のプロパティで、テーマや配色を変えられます
+- XP のシェルでは、Linux のアプリも Luna / クラシックに合わせたテーマと XP のアイコン テーマ
+  （[xfce-winxp-tc](https://github.com/rozniak/xfce-winxp-tc) から取り込み）で表示されます
 
 **Linux との統合**
 - Linux のアプリが Windows のウィンドウデザインと統合され、タスクバー、Alt+Tab、スタートメニューから使えます
@@ -199,6 +202,7 @@ LightDM ─ ログオン画面 (greeter/)
 - Windows 由来のバイナリには手を加えません。違いは Wine とその周辺で吸収します。
 - Microsoft のバイナリを逆アセンブルしません。挙動は公開 API と、実際の Windows の上で動かす自作のプローブで調べています。
 - Microsoft のファイル、取り出したもの、Wine の prefix は、Git 管理外の `localres/` と `.local/` にだけ置きます。
+  例外は、Linux アプリ用に xfce-winxp-tc から取り込んだテーマとアイコンの画像（`themes/`、`icons/`）だけです。
 
 ## 貢献してくださった方
 
@@ -214,5 +218,6 @@ LightDM ─ ログオン画面 (greeter/)
 
 [LGPL-2.1-or-later](LICENSE)（Wine と同じ）です。対象はこのリポジトリのコードとパッチだけです。
 ただし `wayland/patches/labwc/` は labwc と同じ GPL-2.0-only、`wayland/patches/wlroots/` は wlroots と同じ MIT です。
+`themes/` と `icons/` に xfce-winxp-tc から取り込んだテキストは GPL-2.0、Windows 由来の画像は Microsoft の著作権です（[themes/LICENCE](themes/LICENCE)）。
 Windows XP、Windows 7、Windows 2000 のファイルと、スクリーンショットに写っているそれらの画面の著作権は Microsoft にあります。
 ReactOS のシェルで使う ReactOS のファイルは、ReactOS のライセンス（GPL-2.0-or-later、DLL の多くは LGPL-2.1-or-later）に従います。

@@ -10,7 +10,8 @@ win4wine の主な判断とその理由を、話題ごとにまとめたもの�
 - **Microsoft のバイナリを逆アセンブルしません。** 挙動は、公開 API の呼び出しの記録（Wine の `+relay` など）、公開文書、
   実際の XP の上で動かす自作のプローブ（`tests/` の C のプログラム）で調べます。
 - **Microsoft のファイルはリポジトリに入れません。** XP の画素や文字列も入れず、測った規則と数値だけを置きます。
-  文字列や画像は、利用者の ISO から実行時に読みます。
+  文字列や画像は、利用者の ISO から実行時に読みます。例外は、Linux アプリの見た目を XP に合わせるため
+  xfce-winxp-tc から取り込んだ `themes/` と `icons/` の画像だけです（[themes/LICENCE](../themes/LICENCE)）。
 - **普通の Wine のアプリの挙動は変えません。** XP のシェルのための変更は opt-in（`WIN4WINE_EXTERNAL_SHELL`）に限ります
   （[patches.md](patches.md)）。
 
@@ -70,6 +71,11 @@ prefix を作り、そのシェルの DLL はそのシェルのプロセスに�
   大きさの変更が数倍遅くなるため）。合成（影や透明）のための compositing manager は、仮想マシンの CPU の負担を増やすので使いません。
 - **仮想マシンでは X がメモリーに描くようにします（ShadowFB）。** GPU の無い仮想マシンでは、窓を動かすたびに X が
   仮想のグラフィックカードのメモリーから読み戻し、これが遅いためです（`scripts/setup.sh`）。
+- **Linux のアプリの見た目は xfce-winxp-tc から XP のシェルにだけ取り込みます。** GTK テーマ（Luna・Classic）、
+  XP のアイコン テーマ、UI フォントを、利用者の prefix の `ThemeManager` に合わせて supervisor が Linux のアプリに
+  渡します（`themes/`、`session/theme.c`、`session/xsettings.c`）。本物の XP のウィンドウの枠は Wine と利用者の
+  `luna.msstyles` が描くため、Linux のアプリの内側だけを xfce-winxp-tc のテーマでそろえます。Windows 2000・Windows 7・
+  ReactOS のシェルにはまだ使わず、それぞれの土台にします（Windows 2000 は Classic の部品を再利用できます）。
 
 ## 日本語入力
 

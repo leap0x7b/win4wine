@@ -17,6 +17,7 @@
 #include "logoff.h"
 #include "screen.h"
 #include "shells.h"
+#include "theme.h"
 #include "w4w.h"
 #include "xsettings.h"
 
@@ -82,6 +83,9 @@ static struct {
     char *primary;
     char *cursor_theme;
     char *linux_font;
+    char *linux_theme;             /* XP shell only: win4wine-xp-luna or -classic */
+    char *linux_icons;             /* XP shell only: win4wine-xp-icons */
+    char *gtk_font;                /* XP shell only: Gtk/FontName */
     bool linux_menu;
     Json *network_places, *removable;
     Proc *network, *menu, *pinned, *mounter, *drive_watch, *shares, *welcome, *wm;
@@ -1854,6 +1858,31 @@ static void setup(const char *config_path)
         S.linux_font = g_strdup(!strcmp(lang, "ja") ? "MS UI Gothic" : "Tahoma");
     else if (font->type == J_STRING && *font->string)
         S.linux_font = g_strdup(font->string);
+    /* The XP shell's Linux applications use the imported xfce-winxp-tc theme
+     * and icon theme matching the prefix's visual style. Other shells keep
+     * their own base (their own themes are not decided here). */
+    if (S.xp) {
+        const char *selected = xp_linux_theme(S.prefix);
+        char *css = theme_gtk3_css(selected);
+        if (css) {
+            S.linux_theme = g_strdup(selected);
+            S.env = env_set(S.env, "GTK_THEME", S.linux_theme);
+            char *rc = theme_gtk2_rc(S.linux_theme);
+            if (rc) {
+                S.env = env_set(S.env, "GTK2_RC_FILES", rc);
+                g_free(rc);
+            }
+        }
+        g_free(css);
+        if (icon_theme_installed(XP_ICON_THEME)) {
+            S.linux_icons = g_strdup(XP_ICON_THEME);
+            S.env = env_set(S.env, "WIN4WINE_ICON_THEME", XP_ICON_THEME);
+        }
+        if (S.linux_font)
+            S.gtk_font = theme_font_name(S.linux_font, lang);
+        if (S.linux_theme && theme_qt_gtk_available())
+            S.env = env_set(S.env, "QT_QPA_PLATFORMTHEME", "gtk3");
+    }
     g_free(lang);
     S.linux_menu = json_truthy(S.config, "linux_menu", true);
     /* Devices on the local network in My Network Places (session/network-places.c):
@@ -1939,13 +1968,23 @@ static void setup(const char *config_path)
         xcb_screen_next(&it);
     S.root_window = it.data->root;
     dpi_set_xft(S.x, S.root_window, S.dpi, S.cleartype);
-    /* GTK would take a cursor theme of the user's settings.ini over XCURSOR_THEME. */
-    if (S.cursor_theme) {
+    /* GTK takes its theme, icons, font and cursor theme from XSETTINGS over the
+     * user's settings.ini (session/xsettings.c); the WM's DecorationLayout is
+     * part of the same selection. */
+    if (S.cursor_theme || S.linux_theme || S.linux_icons || S.gtk_font) {
         const char *size_text = g_environ_getenv(S.env, "XCURSOR_SIZE");
         bool digits = size_text && *size_text;
         for (const char *p = size_text; digits && *p; p++)
             digits = g_ascii_isdigit(*p);
-        S.xsettings = xsettings_serve(S.x, S.screen_number, S.cursor_theme, digits ? atoi(size_text) : -1);
+        XSettings settings = {
+            .cursor_theme = S.cursor_theme,
+            .cursor_size = digits ? atoi(size_text) : -1,
+            .theme = S.linux_theme,
+            .icon_theme = S.linux_icons,
+            .font = S.gtk_font,
+            .decoration_layout = true,
+        };
+        S.xsettings = xsettings_serve_settings(S.x, S.screen_number, &settings);
     }
     S.class_atom = atom("_WIN4WINE_CLASS");
     /* The supervisor sleeps until a top-level window changes, a child exits

@@ -34,7 +34,8 @@ Four shells are supported. They can be installed side by side and chosen at the 
 | Windows 7 | A Windows 7 SP1 (x64) ISO | Basic, classic |
 | ReactOS | Nothing (its official release is downloaded) | Classic |
 
-No Microsoft files are included: only the files that are needed are extracted locally from your own ISO.
+Windows' screens, fonts, cursors and other files are not included: only the files that are needed are extracted locally from your own ISO.
+Only the Linux applications' theme and icon images are imported from xfce-winxp-tc ([themes/README.md](../../themes/README.md)).
 Every shell works with Japanese and English media.
 
 ## Screenshots
@@ -109,6 +110,8 @@ Every shell works with Japanese and English media.
 **Looks**
 - Each Windows' own logon screen (optional), lock screen and screen savers
 - Themes and colors from Control Panel's Personalization or Display Properties
+- In the XP shell, Linux applications use the matching Luna / classic theme and XP icon theme
+  (imported from [xfce-winxp-tc](https://github.com/rozniak/xfce-winxp-tc))
 
 **Working with Linux**
 - Linux applications get Windows' window design and work from the taskbar, Alt+Tab and the Start menu
@@ -215,5 +218,6 @@ The design documents are in Japanese; [docs/README.md](../../docs/README.md) lis
 
 [LGPL-2.1-or-later](../../LICENSE), the same as Wine. It covers only the code and patches in this repository,
 except `wayland/patches/labwc/` (GPL-2.0-only, as labwc) and `wayland/patches/wlroots/` (MIT, as wlroots).
+The text imported from xfce-winxp-tc under `themes/` and `icons/` is GPL-2.0; its Windows-derived images are copyrighted by Microsoft ([themes/LICENCE](../../themes/LICENCE)).
 The Windows XP, Windows 7 and Windows 2000 files, and their screens in the screenshots, are copyrighted by Microsoft.
 The ReactOS files that the ReactOS shell uses are under ReactOS's licenses (GPL-2.0-or-later; most of its DLLs LGPL-2.1-or-later).

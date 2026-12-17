@@ -2,8 +2,9 @@
 // media and hive material from the Git index.
 //
 // The only binaries allowed are PNG images under docs/images/ (the README
-// screenshot) and our own icons, .ico files under resources/ (drawn after
-// "XP-Style Icon Guide.md").
+// screenshot), our own icons, .ico files under resources/ (drawn after
+// "XP-Style Icon Guide.md"), and the imported xfce-winxp-tc theme and icon
+// images under themes/ and icons/ (themes/README.md).
 package checkstaged
 
 import (
@@ -41,8 +42,11 @@ func Main(args []string) int {
 		name := string(raw)
 		content := output("git", "show", ":"+name)
 		parent := pypath.Parent(name)
-		image := (parent == "docs/images" && bytes.HasPrefix(content, []byte("\x89PNG\r\n\x1a\n"))) ||
-			(parent == "resources" && pypath.Suffix(name) == ".ico" && bytes.HasPrefix(content, []byte{0, 0, 1, 0}))
+		png := bytes.HasPrefix(content, []byte("\x89PNG\r\n\x1a\n"))
+		image := (parent == "docs/images" && png) ||
+			(parent == "resources" && pypath.Suffix(name) == ".ico" && bytes.HasPrefix(content, []byte{0, 0, 1, 0})) ||
+			((strings.HasPrefix(name, "themes/") || strings.HasPrefix(name, "icons/")) &&
+				strings.HasSuffix(name, ".png") && png)
 		first := ""
 		if parts := pypath.Parts(name); len(parts) > 0 {
 			first = parts[0]

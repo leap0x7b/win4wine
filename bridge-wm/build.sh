@@ -183,12 +183,13 @@ helper w7-render tests/w7-render.c "pangocairo gdk-pixbuf-2.0" -I"$root/greeter"
     "$root/greeter/w7logon.c" "$root/greeter/pixbuf.c" "$root/greeter/welcome.c" "$root/greeter/res.c" \
     "$root/session/w4w.c" -lm
 # The session's supervisor, with its screen savers, lock screen and permission
-# prompt (session/screen.c), the shell's DPI for Linux applications
-# (session/dpi.c), its log off (session/logoff.c), its XSETTINGS manager
-# (session/xsettings.c) and what the session's programs in C share (session/w4w.c).
+# prompt (session/screen.c), the shell's DPI and Linux application theme
+# (session/dpi.c, session/theme.c), its log off (session/logoff.c), its
+# XSETTINGS manager (session/xsettings.c) and what the session's programs in
+# C share (session/w4w.c).
 helper supervisor session/supervisor.c "xcb glib-2.0" -I"$root/session" "$root/session/screen.c" \
-    "$root/session/dpi.c" "$root/session/logoff.c" "$root/session/xsettings.c" "$root/session/shells.c" \
-    "$root/session/w4w.c" -lm
+    "$root/session/dpi.c" "$root/session/theme.c" "$root/session/logoff.c" "$root/session/xsettings.c" \
+    "$root/session/shells.c" "$root/session/w4w.c" -lm
 # The keyboard layout of XP's input languages (session/keyboard.c), for the
 # supervisor, proxy.exe, the Wayland session and w4w extras.
 helper keyboard session/keyboard.c glib-2.0 -I"$root/session" "$root/session/w4w.c" -lm

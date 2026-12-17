@@ -53,6 +53,8 @@ x11_session() {
 if [[ $other == no ]]; then
     x11_session xp-shell
     as_root install -Dm644 "$root/session/xp-shell.desktop" /usr/share/xsessions/xp-shell.desktop
+    # Linux applications' XP theme and icon theme (scripts/setup.sh already did this).
+    [[ -n ${WIN4WINE_THEMES_INSTALLED:-} ]] || "$root/themes/install.sh"
     printf 'Installed Xsession. Configuration: ~/.config/win4wine/session.json\n'
 fi
 # win4wine-wine: "wine" as the session runs it, for terminals outside the

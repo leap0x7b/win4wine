@@ -72,12 +72,19 @@ add_extras() {
     need xvfb-run
     echo "Adding the XP Explorer additions to the prefix (log: .local/prefix.log)"
     stop_prefix
-    xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+    local envs=() command=(xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
         "$1/.local/bin/w4w" extras "$2" --wine "$3" &&
         "$1/.local/bridge/linux-apps" "$2" --wine "$3" &&
-        "$1/.local/bin/w4w" pins "$2" --wine "$3"' _ "$root" "$prefix" "$wine" \
-        >> "$local/prefix.log" 2>&1 ||
-        { tail -20 "$local/prefix.log" >&2; echo 'The XP Explorer additions failed; see .local/prefix.log' >&2; exit 1; }
+        "$1/.local/bin/w4w" pins "$2" --wine "$3"' _ "$root" "$prefix" "$wine")
+    [[ ! -f /usr/share/icons/win4wine-xp-icons/index.theme ]] ||
+        envs=(WIN4WINE_ICON_THEME=win4wine-xp-icons)
+    if ((${#envs[@]})); then
+        env "${envs[@]}" "${command[@]}" >> "$local/prefix.log" 2>&1 ||
+            { tail -20 "$local/prefix.log" >&2; echo 'The XP Explorer additions failed; see .local/prefix.log' >&2; exit 1; }
+    else
+        "${command[@]}" >> "$local/prefix.log" 2>&1 ||
+            { tail -20 "$local/prefix.log" >&2; echo 'The XP Explorer additions failed; see .local/prefix.log' >&2; exit 1; }
+    fi
     stop_prefix
 }
 

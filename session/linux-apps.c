@@ -512,6 +512,10 @@ static GPtrArray *sorted_keys(GHashTable *table)
 
 static char *icon_theme(void)
 {
+    /* The XP shell's icon theme, when the supervisor selected one. */
+    const char *session_theme = g_getenv("WIN4WINE_ICON_THEME");
+    if (session_theme && *session_theme)
+        return g_strdup(session_theme);
     char *paths[] = { g_build_filename(g_get_home_dir(), ".config/gtk-3.0/settings.ini", NULL),
                       g_strdup("/etc/gtk-3.0/settings.ini") };
     char *theme = NULL;
@@ -1458,14 +1462,20 @@ static void sync_menu(const Menu *m, bool remove, int *written, int *removed)
     GHashTable *launchers = g_hash_table_new(g_str_hash, g_str_equal);
     GHashTableIter it;
     gpointer key, value;
+    /* The icon theme is part of the hash, so a different theme (Luna/Classic
+     * or an update of the imported icons) rewrites the shortcuts' icons. */
+    char *theme_name = icon_theme();
     g_hash_table_iter_init(&it, new);
     while (g_hash_table_iter_next(&it, &key, &value)) {
         Item *item = value;
         g_hash_table_add(launchers, item->launcher);
         char *json = item_json(item, false);
-        item->hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, json, -1);
+        char *hashed = g_strconcat(json, "\t", theme_name, NULL);
+        item->hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, hashed, -1);
+        g_free(hashed);
         g_free(json);
     }
+    g_free(theme_name);
     install_launcher(m, launchers);
     g_hash_table_destroy(launchers);
     /* Remove the links that went away or moved, then the folders made for them. */

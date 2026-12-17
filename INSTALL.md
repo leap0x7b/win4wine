@@ -50,8 +50,8 @@ scripts/setup.sh --media /path/to/WindowsXPSP3.iso --greeter
 |---|---|
 | `--media PATH` | XP の ISO または Windows ディレクトリ（必須）。`--shell win7` では Windows 7 SP1 x64 の ISO、`--shell win2k` では Windows 2000 SP4 の ISO |
 | `--greeter` | ログイン画面を XP のようこそ画面にします（LightDM をディスプレイマネージャーにします） |
-| `--no-greeter` | 今のログイン画面のままにします（既定）。XP のカーソルだけ入れます |
-| `--theme luna\|classic` | 見た目です。`luna`（既定。XP の「Windows XP」のテーマ、XP 形式のスタートメニュー、壁紙 Bliss）か `classic`（XP の「Windows クラシック」のテーマ、クラシック形式のスタートメニュー、壁紙なし）。ReactOS のシェルでは `classic`（既定）、`lautus`、`lunar`、`mizu`。Windows 7 のシェルでは `basic`（既定。Windows 7 ベーシック）か `classic`（Windows 7 の「Windows クラシック」） |
+| `--no-greeter` | 今のログイン画面のままにします（既定）。XP のカーソル、Linux のアプリのテーマとアイコンだけ入れます |
+| `--theme luna\|classic` | 見た目です。`luna`（既定。XP の「Windows XP」のテーマ、XP 形式のスタートメニュー、壁紙 Bliss）か `classic`（XP の「Windows クラシック」のテーマ、クラシック形式のスタートメニュー、壁紙なし）。XP のシェルでは Linux のアプリのテーマとアイコンもこれに合わせます。ReactOS のシェルでは `classic`（既定）、`lautus`、`lunar`、`mizu`。Windows 7 のシェルでは `basic`（既定。Windows 7 ベーシック）か `classic`（Windows 7 の「Windows クラシック」） |
 | `--dpi N` | 画面の DPI（XP の「DPI 設定」）です。96（通常）、120（大きいサイズ）、または 19〜480 の任意の値。XP のシェル、セッションの Linux のアプリ、ようこそ画面に効きます |
 | `--wayland` | Wayland のセッション「XP Shell (Wine, Wayland)」も入れます（labwc と wlroots をビルドします）。モニターごとの倍率、125%・150% などの倍率が使え、Wayland のアプリにも XP の枠が付きます。`--greeter` と一緒なら、ようこそ画面の既定のセッションになります。**X11 のセッション以上に実験的です**（確認した範囲が狭く、既知の制限があります。[docs/wayland.md](docs/wayland.md)） |
 | `--wine-install DIR` | 別の Debian 13 マシンでビルドした Wine（その `.local/wine-install` をコピーしたもの）を使い、ここではビルドしません |
@@ -69,23 +69,25 @@ scripts/setup.sh --media /path/to/WindowsXPSP3.iso --greeter
 ## 2. スクリプトがすること
 
 1. パッケージを入れます（Wine のビルドの依存、Xorg、fcitx5 + Mozc など）。ディスプレイマネージャーが無ければ LightDM も入れます。
-2. Wine を用意します（`.local/wine-install`）。リリースのタグを取得したときは、そのリリースに添付したビルド済みの Wine と
+2. XP のシェルの Linux のアプリ用に、xfce-winxp-tc から取り込んだテーマとアイコン（Luna、Classic、XP のアイコン）を
+   `/usr/share/themes` と `/usr/share/icons` に入れます（`themes/install.sh`）。ほかのシェルには入れません。
+3. Wine を用意します（`.local/wine-install`）。リリースのタグを取得したときは、そのリリースに添付したビルド済みの Wine と
    w4w を取得し、リリースの SHA256SUMS で確認します。Wine は x86_64 用（ARM64 では Box64 で動かします。下の
    「ARM64 のマシン」）と i386 用（未テスト）です。master などでは、Wine 11.0 を
    取得してパッチを当ててビルドします（4 コアで 1 時間半ほど。ログは `.local/wine-build.log`）。ビルドの間は、段階、コンパイルしたファイルの数と割合、残りの目安の時間、出力の最後の数行だけを画面に出します。
-3. bridge（ウィンドウマネージャー、トレイの仲介、代理ウィンドウ）をビルドします。ウィンドウマネージャー（`bridge-wm/wm.c`）と
+4. bridge（ウィンドウマネージャー、トレイの仲介、代理ウィンドウ）をビルドします。ウィンドウマネージャー（`bridge-wm/wm.c`）と
    トレイの仲介（`bridge-wm/tray.c`）には、gcc と libxcb・GLib・GdkPixbuf のヘッダーが必要です（setup.sh が入れます）。
    ビルドできないときは、ここで止まります。
-4. ISO から必要なファイルだけを取り出します（`.local/assets`）。XP の言語（日本語か英語）もここで判断します。
-5. XP の言語のロケール（`ja_JP.UTF-8` か `en_US.UTF-8`）を作ります。
-6. XP 用の Wine の prefix を作ります（`.local/prefix`）。フォントなどはその XP に合わせます（下の「英語版の XP」）。
-7. `~/.config/win4wine/session.json` を書き、セッション「XP Shell (Wine, X11)」を登録します。
-8. 仮想マシンで、画面のメモリーから読み戻すのが遅い仮想グラフィックカード（QEMU の標準の VGA、Hyper-V、VirtualBox の
+5. ISO から必要なファイルだけを取り出します（`.local/assets`）。XP の言語（日本語か英語）もここで判断します。
+6. XP の言語のロケール（`ja_JP.UTF-8` か `en_US.UTF-8`）を作ります。
+7. XP 用の Wine の prefix を作ります（`.local/prefix`）。フォントなどはその XP に合わせます（下の「英語版の XP」）。
+8. `~/.config/win4wine/session.json` を書き、セッション「XP Shell (Wine, X11)」を登録します。
+9. 仮想マシンで、画面のメモリーから読み戻すのが遅い仮想グラフィックカード（QEMU の標準の VGA、Hyper-V、VirtualBox の
    VBoxVGA・VBoxSVGA）なら、X がまずメモリーの中に描くようにします（`/etc/X11/xorg.conf.d/20-win4wine-shadowfb.conf`、
    modesetting の ShadowFB）。ウィンドウを動かしたときの X の負担がおよそ半分以下になります。マシンの X のすべてのセッションに効きます。
    `--no-shadowfb` で省けます。virtio-gpu や VMware の仮想グラフィックカードでは何もしません。
-9. `--greeter` のときは XP のようこそ画面を入れます。XP のシェルのロック画面が使う PAM の設定（`/etc/pam.d/win4wine-lock`）も入れます。
-10. `--wayland` のときは labwc と wlroots にパッチを当ててビルドし（`.local/labwc-install`。ログは `.local/labwc-build.log`）、
+10. `--greeter` のときは XP のようこそ画面を入れます。XP のシェルのロック画面が使う PAM の設定（`/etc/pam.d/win4wine-lock`）も入れます。
+11. `--wayland` のときは labwc と wlroots にパッチを当ててビルドし（`.local/labwc-install`。ログは `.local/labwc-build.log`）、
    セッション「XP Shell (Wine, Wayland)」も登録します。
 
 USB メモリ、ネットワークドライブと共有、ユーザーアカウント、プリンタのために、マシンの設定も次のように変えます
@@ -297,6 +299,7 @@ scripts/setup.sh --shell reactos --box64-libs /path/to/debian/usr/lib/x86_64-lin
 4. `exit` でテキストコンソールからログアウトし、Ctrl+Alt+F7 でログイン画面に戻って、ログインし直します。
 
 - テーマを変えると、XP でテーマを選んだときと同じく壁紙も変わります（クラシックは壁紙なし、luna は Bliss）。
+  XP のシェルでは、Linux のアプリの GTK テーマとアイコン テーマも次のログインから Luna かクラシックに変わります。
 - 済んでいる段階は飛ばすので、2 回目からはすぐ終わります（Wine のパッチが変わっていれば、その分を作り直します）。
 - DPI を上げると、XP と同じく文字と寸法が大きくなり、アイコンは 32×32 のままです。Linux のアプリも同じ DPI で文字が大きくなります
   （GTK は 192 以上で部品も 2 倍になります）。

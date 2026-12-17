@@ -1,10 +1,11 @@
-/* An XSETTINGS manager for the session's cursor theme.
+/* An XSETTINGS manager for the session's theme, icons, font and cursor.
  *
- * GTK takes its cursor theme from XSETTINGS, then from the user's settings.ini
- * (gtk-cursor-theme-name, which desktops such as KDE Plasma write there), and
- * only then from XCURSOR_THEME. The session owns the XSETTINGS selection with
- * the shell's cursor theme, so that GTK applications show the shell's cursors
- * as the other Linux applications do. Settings it does not name, such as
+ * GTK takes its theme, icon theme, font and cursor theme from XSETTINGS,
+ * before the user's settings.ini (gtk-theme-name, gtk-icon-theme-name,
+ * gtk-cursor-theme-name, which desktops such as KDE Plasma write there), and
+ * only then from the environment (GTK_THEME, XCURSOR_THEME). The session owns
+ * the XSETTINGS selection with the XP shell's settings, so that GTK
+ * applications look like the shell. Settings it does not name, such as
  * Xft/DPI, fall back to the X resources (session/supervisor.c), as without a
  * manager. See https://specifications.freedesktop.org/xsettings-spec/ for the
  * format. */
@@ -53,7 +54,33 @@ static void head(GByteArray *out, guint8 kind, const char *name)
     put32(out, 0); /* serial */
 }
 
-xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme, int size)
+typedef struct {
+    const char *name;
+    bool text;
+    const char *string;
+    int32_t integer;
+} Setting;
+
+static void add_text(GArray *settings, const char *name, const char *value)
+{
+    if (!value || !*value)
+        return;
+    Setting s = { .name = name, .text = true, .string = value, .integer = 0 };
+    g_array_append_val(settings, s);
+}
+
+static void add_int(GArray *settings, const char *name, int32_t value)
+{
+    Setting s = { .name = name, .text = false, .integer = value };
+    g_array_append_val(settings, s);
+}
+
+static gint compare_name(gconstpointer a, gconstpointer b)
+{
+    return strcmp(((const Setting *)a)->name, ((const Setting *)b)->name);
+}
+
+xcb_window_t xsettings_serve_settings(xcb_connection_t *c, int screen, const XSettings *settings)
 {
     xcb_screen_iterator_t it = xcb_setup_roots_iterator(xcb_get_setup(c));
     for (int i = 0; i < screen; i++)
@@ -64,6 +91,18 @@ xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme,
     g_free(name);
     if (owner(c, selection) != XCB_NONE)
         return XCB_NONE;
+    GArray *entries = g_array_new(FALSE, FALSE, sizeof(Setting));
+    if (settings->cursor_theme)
+        add_text(entries, "Gtk/CursorThemeName", settings->cursor_theme);
+    if (settings->cursor_size >= 0)
+        add_int(entries, "Gtk/CursorThemeSize", settings->cursor_size);
+    add_text(entries, "Net/ThemeName", settings->theme);
+    add_text(entries, "Net/IconThemeName", settings->icon_theme);
+    add_text(entries, "Gtk/FontName", settings->font);
+    if (settings->decoration_layout)
+        add_text(entries, "Gtk/DecorationLayout", ":");
+    /* The specification asks for the settings in ascending name order. */
+    g_array_sort(entries, compare_name);
     xcb_window_t w = xcb_generate_id(c);
     uint32_t values[] = { 1, XCB_EVENT_MASK_PROPERTY_CHANGE };
     xcb_create_window(c, XCB_COPY_FROM_PARENT, w, root, -1, -1, 1, 1, 0, XCB_WINDOW_CLASS_INPUT_OUTPUT,
@@ -74,16 +113,21 @@ xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme,
     guint8 order[4] = { *(guint8 *)&one ? 0 : 1, 0, 0, 0 };
     g_byte_array_append(data, order, 4);
     put32(data, 0);
-    put32(data, size >= 0 ? 2 : 1);
-    head(data, 1, "Gtk/CursorThemeName");
-    put32(data, strlen(theme));
-    padded(data, theme, strlen(theme));
-    if (size >= 0) {
-        head(data, 0, "Gtk/CursorThemeSize");
-        put32(data, (uint32_t)size);
+    put32(data, entries->len);
+    for (guint i = 0; i < entries->len; i++) {
+        const Setting *s = &g_array_index(entries, Setting, i);
+        if (s->text) {
+            head(data, 1, s->name);
+            put32(data, strlen(s->string));
+            padded(data, s->string, strlen(s->string));
+        } else {
+            head(data, 0, s->name);
+            put32(data, (uint32_t)s->integer);
+        }
     }
-    xcb_atom_t settings = atom(c, "_XSETTINGS_SETTINGS");
-    xcb_change_property(c, XCB_PROP_MODE_REPLACE, w, settings, settings, 8, data->len, data->data);
+    g_array_free(entries, TRUE);
+    xcb_atom_t settings_atom = atom(c, "_XSETTINGS_SETTINGS");
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, w, settings_atom, settings_atom, 8, data->len, data->data);
     g_byte_array_free(data, TRUE);
     xcb_set_selection_owner(c, w, selection, XCB_CURRENT_TIME);
     if (owner(c, selection) != w) {
@@ -103,4 +147,10 @@ xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme,
     xcb_send_event(c, 0, root, XCB_EVENT_MASK_STRUCTURE_NOTIFY, (const char *)&message);
     xcb_flush(c);
     return w;
+}
+
+xcb_window_t xsettings_serve(xcb_connection_t *c, int screen, const char *theme, int size)
+{
+    XSettings settings = { .cursor_theme = theme, .cursor_size = size };
+    return xsettings_serve_settings(c, screen, &settings);
 }
