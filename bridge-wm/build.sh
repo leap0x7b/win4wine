@@ -79,6 +79,9 @@ helper linux-apps-watch session/linux-apps-watch.c glib-2.0
 # (session/file-associations.c, session/linux-open.c).
 helper file-associations session/file-associations.c gio-unix-2.0 -I"$root/session" "$root/session/w4w.c" -lm
 helper linux-open session/linux-open.c gio-unix-2.0
+# The .desktop files' own icons in Explorer: the icon handler and the native
+# helper that converts them (session/desktop-icon.c, session/desktop-icon-helper.c).
+helper desktop-icon session/desktop-icon-helper.c gio-2.0
 # "Mount" on .iso files: linux-launch.exe runs it from the prefix.
 helper iso-mount session/iso-mount.c gio-2.0
 # The ReactOS and Windows 7 shells' "Open in Linux Terminal" and "Mount".
@@ -240,6 +243,11 @@ rm -f "$root/.local/bridge/linux-launch.res"
 # The icon of .iso files (w4w extras).
 install -m 644 "$root/resources/iso-disc.ico" "$root/.local/bridge/iso-disc.ico"
 compile "$root/.local/bridge/linux-links.exe" "$root/session/linux-links.c" -lole32 -lshell32 -luuid
+# "Open With..." for the shell's files (session/open-with.c).
+i686-w64-mingw32-windres -I "$root/session" "$root/session/open-with.rc" -O coff -o "$root/.local/bridge/open-with.res"
+compile "$root/.local/bridge/open-with.exe" "$root/session/open-with.c" "$root/.local/bridge/open-with.res" \
+    -mwindows -municode -lcomctl32 -lole32 -lshell32 -lshlwapi -luser32
+rm -f "$root/.local/bridge/open-with.res"
 # XP's logon and log off sounds (session/supervisor.c).
 compile "$root/.local/bridge/playsound.exe" "$root/session/playsound.c" -mwindows -lwinmm -lshell32
 # XP Explorer's helpers (xp-explorer/helpers), for the session too: the
@@ -260,6 +268,17 @@ compile "$root/.local/bridge/iexplore.exe" -std=gnu11 "$helpers/iexplore.c" -mwi
 # XP Explorer's Linux columns and "Open in Linux Terminal", in-process shell extensions.
 compile "$root/.local/bridge/linuxcols.dll" -std=gnu11 -shared "$helpers/linuxcols.c" "$helpers/linuxcols.def" \
     -Wl,--kill-at -static-libgcc -lole32 -loleaut32 -ladvapi32 -lshell32 -luser32 -luuid
+# The .desktop files' icon handler, for the 32-bit XP, ReactOS and Windows 2000
+# shells, and the 64-bit one for Windows 7's shell.
+compile "$root/.local/bridge/desktop-icon.dll" -std=gnu11 -shared "$root/session/desktop-icon.c" \
+    "$root/session/desktop-icon.def" -Wl,--kill-at -static-libgcc -lole32 -loleaut32 -ladvapi32 -lshell32 \
+    -lshlwapi -luser32 -luuid
+def64=$(mktemp --suffix=.def "$root/.local/bridge/desktop-icon64.XXXXXX")
+sed 's/@[0-9]*//' "$root/session/desktop-icon.def" > "$def64"
+MINGW_CC=x86_64-w64-mingw32-gcc compile "$root/.local/bridge/desktop-icon64.dll" -std=gnu11 -shared \
+    "$root/session/desktop-icon.c" "$def64" -static-libgcc -lole32 -loleaut32 -ladvapi32 -lshell32 \
+    -lshlwapi -luser32 -luuid || { rm -f -- "$def64"; exit 1; }
+rm -f -- "$def64"
 # XP's network drives: a network provider that mounts SMB shares with gvfs, and
 # its helper beside it (smb-connect, below).
 compile "$root/.local/bridge/linuxnp.dll" -std=gnu11 -shared "$helpers/linuxnp.c" "$helpers/linuxnp.def" \

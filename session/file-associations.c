@@ -30,8 +30,15 @@
  * A .desktop file is a shortcut, as a .lnk file is in Windows: its class has
  * IsShortcut (the arrow), NeverShowExt (the name without ".desktop") and an
  * "open" that starts the application of its [Desktop Entry] group through
- * linux-open (session/linux-open.c). Its icon is the application's icon from
- * the icon theme, converted by linux-apps --icon.
+ * linux-open (session/linux-open.c). Its icon handler
+ * (session/desktop-icon.c) converts the entry's own Icon to an .ico through
+ * linux-launch --desktop-icon, so the item shows the application's icon and
+ * not the class's.
+ *
+ * The context menu has "Open With..." (session/open-with.c): the Start menu's
+ * Linux applications (open-with.tsv) and the Windows programs under
+ * HKCR\Applications, with Browse; a Linux choice can become the type's
+ * default.
  *
  * Existing Windows associations are not overwritten unless --prefer-linux is
  * given. Program types (.exe, .lnk, .msi, ...) are never claimed, on either
@@ -66,6 +73,9 @@
 #define DESKTOP_CLASS "Win4Wine.DesktopEntry"
 #define GENERIC_CLASS "Win4Wine.LinuxFile"
 #define CLASS_PREFIX "Win4Wine.Linux."
+/* The icon handler of .desktop files (session/desktop-icon.c). */
+#define DESKTOP_ICON_CLSID "{6E6D3C8B-2F4A-4D7E-9E4B-5A1C7D2B8F31}"
+#define DESKTOP_ICON_DLL WINDOWS_STATE "\\desktop-icon.dll"
 
 static const char *const MARKERS[] = { "xp-shell.json", "reactos-shell.json", "win7-shell.json", "win2k-shell.json" };
 
@@ -1235,6 +1245,32 @@ static bool regedit(const char *prefix, const char *wine, const char *text)
 
 /* Files --------------------------------------------------------------------- */
 
+static bool same_contents(const char *a, const char *b);
+static bool copy_file(const char *source, const char *target, mode_t mode);
+
+static bool install_named(const char *bridge, const char *state, const char *source, const char *target,
+                          mode_t mode)
+{
+    char *from = g_build_filename(bridge, source, NULL);
+    char *to = g_build_filename(state, target, NULL);
+    bool ok = (is_file(to) && same_contents(from, to)) || copy_file(from, to, mode);
+
+    g_free(from);
+    g_free(to);
+    return ok;
+}
+
+/* A helper that an older bridge may not have: no reason to fail the whole
+ * registration when it is absent. */
+static void install_optional(const char *bridge, const char *state, const char *source, const char *target,
+                             mode_t mode)
+{
+    char *from = g_build_filename(bridge, source, NULL);
+    if (is_file(from) && !install_named(bridge, state, source, target, mode))
+        fprintf(stderr, "file-associations: could not install %s\n", target);
+    g_free(from);
+}
+
 static bool same_contents(const char *a, const char *b)
 {
     char *x = NULL, *y = NULL;
@@ -1376,6 +1412,7 @@ static char *registry_text(State *state, GHashTable *globs, GHashTable *classes,
     GPtrArray *class_names = sorted_keys(classes), *ext_names = sorted_keys(extensions);
     GHashTable *now = g_hash_table_new(g_str_hash, g_str_equal);
     char *command = g_strdup_printf("\"%s\" --open \"%%1\"", launcher);
+    char *open_with = g_strdup_printf("\"%s\\open-with.exe\" \"%%1\"", WINDOWS_STATE);
     char *generic_key = g_ascii_strdown(GENERIC_CLASS, -1);
     FileClass *generic = g_hash_table_lookup(classes, generic_key);
 
@@ -1449,6 +1486,35 @@ static char *registry_text(State *state, GHashTable *globs, GHashTable *classes,
     value_line(out, "@", command);
     line(out, "");
 
+    /* XP's Open With... */
+    key_start(out, "*\\shell\\OpenWith");
+    value_line(out, "@", "Open With...");
+    line(out, "");
+    key_start(out, "*\\shell\\OpenWith\\command");
+    value_line(out, "@", open_with);
+    line(out, "");
+    key_start(out, "Unknown\\shell\\openas");
+    value_line(out, "@", "Open With...");
+    line(out, "");
+    key_start(out, "Unknown\\shell\\openas\\command");
+    value_line(out, "@", open_with);
+    line(out, "");
+
+    /* The .desktop shortcut's own icon (session/desktop-icon.c). */
+    g_string_append_printf(out, "[HKEY_CLASSES_ROOT\\CLSID\\%s]\r\n", DESKTOP_ICON_CLSID);
+    value_line(out, "@", "Win4Wine desktop icon");
+    line(out, "");
+    g_string_append_printf(out, "[HKEY_CLASSES_ROOT\\CLSID\\%s\\InprocServer32]\r\n", DESKTOP_ICON_CLSID);
+    value_line(out, "@", DESKTOP_ICON_DLL);
+    line(out, "\"ThreadingModel\"=\"Apartment\"");
+    line(out, "");
+    g_string_append_printf(out, "[HKEY_CLASSES_ROOT\\%s\\shellex\\IconHandler]\r\n", DESKTOP_CLASS);
+    value_line(out, "@", DESKTOP_ICON_CLSID);
+    line(out, "");
+    line(out, "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved]");
+    value_line(out, DESKTOP_ICON_CLSID, "Win4Wine desktop icon");
+    line(out, "");
+
     for (guint i = 0; i < class_names->len; i++) {
         const char *key = class_names->pdata[i];
         FileClass *c = g_hash_table_lookup(classes, key);
@@ -1519,6 +1585,7 @@ static char *registry_text(State *state, GHashTable *globs, GHashTable *classes,
     g_ptr_array_free(ext_names, TRUE);
     g_ptr_array_free(class_names, TRUE);
     g_free(generic_key);
+    g_free(open_with);
     g_free(command);
     return g_string_free(out, FALSE);
 }
@@ -1540,6 +1607,11 @@ static char *remove_text(State *state)
     line(out, "[-HKEY_CLASSES_ROOT\\" DESKTOP_CLASS "]");
     line(out, "");
     line(out, "[-HKEY_CLASSES_ROOT\\" GENERIC_CLASS "]");
+    line(out, "");
+    g_string_append_printf(out, "[-HKEY_CLASSES_ROOT\\CLSID\\%s]\r\n", DESKTOP_ICON_CLSID);
+    line(out, "");
+    line(out, "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved]");
+    line(out, "\"" DESKTOP_ICON_CLSID "\"=-");
     line(out, "");
     for (guint i = 0; i < exts->len; i++) {
         const char *ext = exts->pdata[i];
@@ -1563,6 +1635,10 @@ static char *remove_text(State *state)
         line(out, "");
     }
     line(out, "[-HKEY_CLASSES_ROOT\\*\\shell\\LinuxOpen]");
+    line(out, "");
+    line(out, "[-HKEY_CLASSES_ROOT\\*\\shell\\OpenWith]");
+    line(out, "");
+    line(out, "[-HKEY_CLASSES_ROOT\\Unknown\\shell\\openas]");
     line(out, "");
     if (state->valid) {
         line(out, "[-HKEY_CLASSES_ROOT\\Unknown\\shell\\open]");
@@ -1825,12 +1901,73 @@ static void remove_files(const char *state_dir)
         g_dir_close(dir);
     rmdir(icons);
     g_free(icons);
-    char *helper = g_build_filename(state_dir, "linux-open", NULL);
-    unlink(helper);
-    g_free(helper);
+    char *desktop_icons = g_build_filename(state_dir, "desktop-icons", NULL);
+    dir = g_dir_open(desktop_icons, 0, NULL);
+    while (dir && (name = g_dir_read_name(dir))) {
+        char *path = g_build_filename(desktop_icons, name, NULL);
+        unlink(path);
+        g_free(path);
+    }
+    if (dir)
+        g_dir_close(dir);
+    rmdir(desktop_icons);
+    g_free(desktop_icons);
+    const char *helpers[] = { "linux-open", "desktop-icon", "linux-apps", "desktop-icon.dll",
+                              "open-with.exe", "open-with.tsv" };
+    for (size_t i = 0; i < G_N_ELEMENTS(helpers); i++) {
+        char *helper = g_build_filename(state_dir, helpers[i], NULL);
+        unlink(helper);
+        g_free(helper);
+    }
     char *state = g_build_filename(state_dir, "file-associations.json", NULL);
     unlink(state);
     g_free(state);
+}
+
+/* The Start menu's Linux applications as open-with.tsv: NAME, the desktop file
+ * ID, and the icon, for open-with.exe (session/open-with.c). */
+static void write_open_with_tsv(const char *prefix, const char *state_dir)
+{
+    char *state_file = g_build_filename(prefix, STATE, "state.json", NULL);
+    Json *json = json_read_file(state_file, NULL);
+    Json *links = json ? json_get(json, "links") : NULL;
+    GString *out = g_string_new(NULL);
+
+    g_free(state_file);
+    if (links && links->type == J_OBJECT) {
+        for (guint i = 0; i < links->keys->len; i++) {
+            Json *item = links->items->pdata[i];
+            const char *id = links->keys->pdata[i];
+            const char *link = json_str(item, "link", "");
+            const char *slash = strrchr(link, '\\');
+            char *name = g_strdup(slash ? slash + 1 : link);
+            size_t length = strlen(name);
+            if (length > 4 && !g_ascii_strcasecmp(name + length - 4, ".lnk"))
+                name[length - 4] = 0;
+            char *icon = g_strdup_printf("%s/icons/%s.ico", state_dir, id);
+            char *icon_windows = is_file(icon) ? windows_path(icon) : g_strdup("");
+            g_string_append(out, name);
+            g_string_append_c(out, '\t');
+            g_string_append(out, id);
+            g_string_append_c(out, '\t');
+            g_string_append(out, icon_windows);
+            g_string_append_c(out, '\n');
+            g_free(icon_windows);
+            g_free(icon);
+            g_free(name);
+        }
+    }
+    json_free(json);
+    char *file = g_build_filename(state_dir, "open-with.tsv", NULL);
+    char *old = read_text(file);
+    if (!old || strcmp(old, out->str)) {
+        char *temporary = g_build_filename(state_dir, "open-with.tmp", NULL);
+        write_atomic(file, out->str, temporary);
+        g_free(temporary);
+    }
+    g_free(old);
+    g_free(file);
+    g_string_free(out, TRUE);
 }
 
 static bool marked(const char *prefix)
@@ -1873,11 +2010,19 @@ static int install(const char *prefix, const char *wine, bool prefer_linux, bool
 
     g_mkdir_with_parents(state_dir, 0777);
     g_mkdir_with_parents(icons_dir, 0777);
+    char *win7 = g_build_filename(prefix, "win7-shell.json", NULL);
+    const char *icon_dll = is_file(win7) ? "desktop-icon64.dll" : "desktop-icon.dll";
+    g_free(win7);
     if (!install_file(bridge, state_dir, "linux-launch.exe", 0755) ||
         !install_file(bridge, state_dir, "linux-open", 0755)) {
         result = -1;
         goto done;
     }
+    install_optional(bridge, state_dir, "linux-apps", "linux-apps", 0755);
+    install_optional(bridge, state_dir, "desktop-icon", "desktop-icon", 0755);
+    install_optional(bridge, state_dir, "open-with.exe", "open-with.exe", 0755);
+    install_optional(bridge, state_dir, icon_dll, "desktop-icon.dll", 0755);
+    write_open_with_tsv(prefix, state_dir);
     /* Keep the class's original values across runs: read them before this run
      * writes anything. */
     if (!state->unknown_type || !state->unknown_shell) {
@@ -1926,6 +2071,12 @@ static int install(const char *prefix, const char *wine, bool prefer_linux, bool
         goto done;
     }
     result = state_save(state_file, state_tmp, state, classes, extensions, protocols, hash) ? 1 : -1;
+    if (result > 0) {
+        char **env = wine_env(prefix);
+        char *argv[] = { (char *)wine, "C:\\xp\\linux-apps\\linux-launch.exe", "--refresh", NULL };
+        run_command(argv, env, NULL, true, 30);
+        g_strfreev(env);
+    }
     g_free(hash);
     g_free(text);
 

@@ -128,9 +128,105 @@ static int open_desktop(const char *path)
     return 1;
 }
 
+/* The desktop entry ID/NAME, from GIO or by looking in the XDG directories. */
+static GDesktopAppInfo *desktop_app(const char *name)
+{
+    GDesktopAppInfo *info = g_desktop_app_info_new(name);
+
+    if (info)
+        return info;
+    if (!g_str_has_suffix(name, ".desktop")) {
+        char *with = g_strconcat(name, ".desktop", NULL);
+        info = g_desktop_app_info_new(with);
+        g_free(with);
+        if (info)
+            return info;
+    }
+    const char *const *dirs = g_get_system_data_dirs();
+    GPtrArray *applications = g_ptr_array_new_with_free_func(g_free);
+
+    g_ptr_array_add(applications, g_build_filename(g_get_user_data_dir(), "applications", NULL));
+    for (size_t i = 0; dirs && dirs[i]; i++)
+        g_ptr_array_add(applications, g_build_filename(dirs[i], "applications", NULL));
+    for (guint i = 0; i < applications->len && !info; i++) {
+        char *file = g_build_filename(applications->pdata[i], name, NULL);
+        if (!g_str_has_suffix(file, ".desktop")) {
+            char *with = g_strconcat(file, ".desktop", NULL);
+            g_free(file);
+            file = with;
+        }
+        info = g_desktop_app_info_new_from_filename(file);
+        g_free(file);
+    }
+    g_ptr_array_free(applications, TRUE);
+    return info;
+}
+
+/* Open FILE with the application ID. */
+static int open_app(const char *id, const char *file)
+{
+    GDesktopAppInfo *info = desktop_app(id);
+    GFile *target = g_file_new_for_path(file);
+    char *uri = g_file_get_uri(target);
+    GList *uris = g_list_prepend(NULL, uri);
+    GError *error = NULL;
+    gboolean started;
+
+    if (!info) {
+        fprintf(stderr, "linux-open: %s: no such application\n", id);
+        g_object_unref(target);
+        g_free(uri);
+        g_list_free(uris);
+        return 1;
+    }
+    started = g_app_info_launch(G_APP_INFO(info), uris, NULL, &error);
+    if (!started) {
+        fprintf(stderr, "linux-open: %s: %s\n", id, error->message);
+        g_error_free(error);
+    }
+    g_object_unref(info);
+    g_object_unref(target);
+    g_free(uri);
+    g_list_free(uris);
+    return started ? 0 : 1;
+}
+
+/* Make ID the default application for FILE's type. */
+static int associate(const char *id, const char *file)
+{
+    GDesktopAppInfo *info = desktop_app(id);
+    char *content, *mime = NULL;
+    GError *error = NULL;
+    gboolean ok;
+
+    if (!info) {
+        fprintf(stderr, "linux-open: %s: no such application\n", id);
+        return 1;
+    }
+    content = g_content_type_guess(file, NULL, 0, NULL);
+    if (content)
+        mime = g_content_type_get_mime_type(content);
+    g_free(content);
+    if (!mime) {
+        fprintf(stderr, "linux-open: %s: unknown type\n", file);
+        g_object_unref(info);
+        return 1;
+    }
+    ok = g_app_info_set_as_default_for_type(G_APP_INFO(info), mime, &error);
+    if (!ok) {
+        fprintf(stderr, "linux-open: %s: %s\n", mime, error->message);
+        g_error_free(error);
+    }
+    g_free(mime);
+    g_object_unref(info);
+    return ok ? 0 : 1;
+}
+
 static int usage(void)
 {
-    fputs("usage: linux-open FILE|URL\n", stderr);
+    fputs("usage: linux-open [--desktop] FILE|URL\n"
+          "       linux-open --app NAME FILE\n"
+          "       linux-open --associate NAME FILE\n", stderr);
     return 2;
 }
 
@@ -146,6 +242,10 @@ int main(int argc, char **argv)
               "application of its [Desktop Entry] group, as a .lnk does in Windows.\n", stdout);
         return 0;
     }
+    if (argc == 4 && !strcmp(argv[1], "--app"))
+        return open_app(argv[2], argv[3]);
+    if (argc == 4 && !strcmp(argv[1], "--associate"))
+        return associate(argv[2], argv[3]);
     if (argc == 3 && !strcmp(argv[1], "--desktop")) {
         desktop = true;
         target = argv[2];

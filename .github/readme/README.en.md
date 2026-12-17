@@ -112,7 +112,7 @@ Every shell works with Japanese and English media.
 
 **Working with Linux**
 - Linux applications get Windows' window design and work from the taskbar, Alt+Tab and the Start menu
-- Files Windows does not know open in the Linux desktop's application; file and URI associations sync both ways, and `.desktop` files are shortcuts as `.lnk` files are
+- Files Windows does not know open in the Linux desktop's application; file and URI associations sync both ways, and `.desktop` files are shortcuts as `.lnk` files are (with their own application icons). Right-click "Open With..." chooses a Linux or Windows program
 - Tray icons show in the notification area, with network, volume and battery icons
 - Control Panel configures Linux: date and time, display, sound, mouse, keyboard, power, network, user accounts and more
 - USB drives mounted with drive letters, .iso images, network drives and shared folders, printers (CUPS)

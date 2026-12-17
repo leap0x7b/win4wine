@@ -301,6 +301,11 @@ Python 版（`tray.py`）でした。`tests/tray_host.py` が、自前の Status
   `HKCR\Unknown` から Linux のアプリで開きます。
 - `.desktop` は `.lnk` と同じくショートカットです。クラスに `IsShortcut`（矢印）と `NeverShowExt`（`.desktop` を出さない）を付け、
   「開く」は `linux-open` が `[Desktop Entry]` の `Exec`・`Path`・`Terminal` に従ってアプリを起動します。`Type=Link` は `URL` を開きます。
+  アイコンはクラスのものではなく、アイコン ハンドラー（`session/desktop-icon.c` の `desktop-icon.dll`）が項目ごとに
+  `[Desktop Entry]` の `Icon` を `linux-launch.exe --desktop-icon` と `linux-apps --icon` で `.ico` にして出します。
+- 右クリックの「プログラムから開く...」は `open-with.exe`（`session/open-with.c`）です。スタート メニューの Linux のアプリ
+  （`open-with.tsv`）と、`HKCR\Applications` の Windows のプログラムを並べ、「参照...」で選んだプログラムでも開けます。
+  Linux のアプリを選んだときは「この種類のファイルを開くプログラムとして使う」も効きます。
 - 登録したものは `C:\xp\linux-apps\file-associations.json` に記録し、`--remove` で元に戻します。セッションはシェルが
   上がったあと（`shell-verbs` のあと）に 1 度動かします。`session.json` の `file_associations` が `"linux"` のときは、
   Windows の関連付けより Linux を優先します。

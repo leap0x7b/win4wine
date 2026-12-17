@@ -41,6 +41,7 @@
 #include <windows.h>
 #include <winioctl.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -115,6 +116,33 @@ static int start(WCHAR *line, const WCHAR *directory)
     }
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
+    return 0;
+}
+
+/* Run LINE (of /usr/bin/env) and wait for it; its exit status, or -1 when it
+ * cannot start or takes longer than a minute. */
+static int run_wait(WCHAR *line)
+{
+    static const WCHAR env[] = L"Z:\\usr\\bin\\env";
+    STARTUPINFOW startup = {.cb = sizeof(startup)};
+    PROCESS_INFORMATION process;
+    DWORD code = 0;
+
+    if (!CreateProcessW(env, line, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &startup, &process))
+        return -1;
+    CloseHandle(process.hThread);
+    if (WaitForSingleObject(process.hProcess, 60000) == WAIT_TIMEOUT)
+        TerminateProcess(process.hProcess, 1);
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hProcess);
+    return (int)code;
+}
+
+/* Make Explorer read the associations and icons again (file-associations.c
+ * runs after the shell starts). */
+static int refresh_shell(void)
+{
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
     return 0;
 }
 
@@ -652,6 +680,104 @@ static int mount_iso(WCHAR *path)
     return not_mounted(message);
 }
 
+/* linux-launch.exe --app NAME FILE (or --associate NAME FILE): start the Linux
+ * application NAME (a desktop entry ID) with FILE, or make it FILE's default
+ * application; for "Open With" (session/open-with.c). */
+static int app_action(BOOL associate)
+{
+    static WCHAR line[20000];
+    int argc, result = 1, length;
+    WCHAR **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    WCHAR full[MAX_PATH];
+    DWORD size;
+    char *helper = NULL, *file = NULL, *id = NULL;
+
+    if (!argv || argc < 4)
+    {
+        LocalFree(argv);
+        return 2;
+    }
+    size = GetFullPathNameW(argv[3], MAX_PATH, full, NULL);
+    if (size && size < MAX_PATH)
+        file = unix_name(full);
+    length = WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, NULL, 0, NULL, NULL);
+    if (length)
+    {
+        id = malloc(length);
+        WideCharToMultiByte(CP_UTF8, 0, argv[2], -1, id, length, NULL, NULL);
+    }
+    helper = open_helper();
+    if (file && id && helper)
+    {
+        wcscpy(line, L"/usr/bin/env -u WINEDEBUG ");
+        if (append_argument(line, 20000, helper) &&
+            append_argument(line, 20000, associate ? "--associate" : "--app") &&
+            append_argument(line, 20000, id) && append_argument(line, 20000, file))
+            result = start(line, NULL);
+    }
+    HeapFree(GetProcessHeap(), 0, helper);
+    HeapFree(GetProcessHeap(), 0, file);
+    free(id);
+    LocalFree(argv);
+    return result;
+}
+
+/* linux-launch.exe --desktop-icon DESKTOP ICO: make ICO from the desktop
+ * entry's Icon, for the icon handler (session/desktop-icon.c). The paths are
+ * Windows ones; the native desktop-icon helper does the conversion. */
+static int desktop_icon(void)
+{
+    static WCHAR line[20000], program[MAX_PATH];
+    int argc;
+    WCHAR **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    WCHAR full[MAX_PATH];
+    DWORD size;
+    char *helper = NULL, *desktop = NULL, *target = NULL;
+    int result = 1;
+
+    if (!argv || argc < 4)
+    {
+        LocalFree(argv);
+        return 2;
+    }
+    size = GetFullPathNameW(argv[2], MAX_PATH, full, NULL);
+    if (size && size < MAX_PATH)
+        desktop = unix_name(full);
+    size = GetFullPathNameW(argv[3], MAX_PATH, full, NULL);
+    if (size && size < MAX_PATH)
+        target = unix_name(full);
+    if (!desktop || !target)
+        goto done;
+
+    size = GetModuleFileNameW(NULL, program, MAX_PATH);
+    if (size && size < MAX_PATH - 16 && wcsrchr(program, '\\'))
+    {
+        wcscpy(wcsrchr(program, '\\') + 1, L"desktop-icon");
+        if (GetFileAttributesW(program) != INVALID_FILE_ATTRIBUTES)
+            helper = unix_name(program);
+    }
+    if (!helper && GetFileAttributesW(L"C:\\xp\\linux-apps\\desktop-icon") != INVALID_FILE_ATTRIBUTES)
+    {
+        wcscpy(program, L"C:\\xp\\linux-apps\\desktop-icon");
+        helper = unix_name(program);
+    }
+    if (!helper)
+        goto done;
+    wcscpy(line, L"/usr/bin/env -u WINEDEBUG ");
+    if (append_argument(line, 20000, helper) && append_argument(line, 20000, desktop) &&
+        append_argument(line, 20000, target))
+        result = run_wait(line) < 0 ? 1 : 0;
+    else
+        result = 1;
+
+done:
+    HeapFree(GetProcessHeap(), 0, helper);
+    HeapFree(GetProcessHeap(), 0, desktop);
+    HeapFree(GetProcessHeap(), 0, target);
+    LocalFree(argv);
+    return result;
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int show)
 {
     static const WCHAR unreachable_option[] = L"--unreachable ";
@@ -659,6 +785,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int s
     static const WCHAR mount_option[] = L"--mount-iso ";
     static const WCHAR open_option[] = L"--open ";
     static const WCHAR desktop_option[] = L"--desktop ";
+    static const WCHAR desktop_icon_option[] = L"--desktop-icon ";
+    static const WCHAR app_option[] = L"--app ";
+    static const WCHAR associate_option[] = L"--associate ";
+    static const WCHAR refresh_option[] = L"--refresh";
     /* The XP session's debug channels are for its own logs, not for Linux programs. */
     static const WCHAR prefix[] = L"/usr/bin/env -u WINEDEBUG ";
     WCHAR *rest = arguments(GetCommandLineW()), *line;
@@ -675,6 +805,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, WCHAR *unused, int s
         return open_path(rest + wcslen(open_option), FALSE);
     if (!wcsncmp(rest, desktop_option, wcslen(desktop_option)))
         return open_path(rest + wcslen(desktop_option), TRUE);
+    if (!wcsncmp(rest, desktop_icon_option, wcslen(desktop_icon_option)))
+        return desktop_icon();
+    if (!wcsncmp(rest, app_option, wcslen(app_option)))
+        return app_action(FALSE);
+    if (!wcsncmp(rest, associate_option, wcslen(associate_option)))
+        return app_action(TRUE);
+    if (!wcscmp(rest, refresh_option))
+        return refresh_shell();
     if (!*rest || !(line = malloc(length * sizeof(WCHAR)))) return 2;
     wcscpy(line, prefix);
     wcscat(line, rest);

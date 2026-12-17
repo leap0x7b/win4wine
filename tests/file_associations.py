@@ -63,6 +63,10 @@ class FileAssociations(unittest.TestCase):
         (self.prefix / 'drive_c/windows/syswow64').mkdir(parents=True)
         (self.prefix / 'drive_c/windows/syswow64/regedit.exe').write_bytes(b'MZ')
         (self.prefix / 'xp-shell.json').write_text('{}')
+        (self.prefix / 'drive_c/xp/linux-apps').mkdir(parents=True)
+        (self.prefix / 'drive_c/xp/linux-apps/state.json').write_text(
+            '{"links": {"w4w-editor.desktop": {"link": "Accessories\\\\Editor (Linux).lnk", '
+            '"launcher": "w4w-editor.desktop.exe", "arguments": "true", "icon": "w4w-test"}}}\n')
         (self.prefix / 'system.reg').write_text(r'''[Software\\Classes\\.txt]
 @="txtfile"
 
@@ -101,7 +105,11 @@ class FileAssociations(unittest.TestCase):
         (self.bridge / 'linux-launch.exe').write_bytes(b'MZ launcher')
         (self.bridge / 'linux-open').write_bytes(b'native opener')
         (self.bridge / 'linux-open').chmod(0o755)
+        (self.bridge / 'desktop-icon.dll').write_bytes(b'MZ icon handler')
+        (self.bridge / 'desktop-icon64.dll').write_bytes(b'MZ icon handler 64')
+        (self.bridge / 'open-with.exe').write_bytes(b'MZ open with')
         write_executable(self.bridge / 'linux-apps', FAKE_LINUX_APPS)
+        write_executable(self.bridge / 'desktop-icon', '#!/bin/sh\n')
         self.bin = base / 'bin'
         self.bin.mkdir()
         write_executable(self.bin / 'w4w-editor', '#!/bin/sh\nexit 0\n')
@@ -157,7 +165,16 @@ class FileAssociations(unittest.TestCase):
         self.assertIn('DefaultIcon]\n@="C:\\\\xp\\\\linux-apps\\\\file-icons\\\\'
                       'Win4Wine.Linux.w4w-editor.ico,0"', text)
         self.assertIn('HKEY_CLASSES_ROOT\\*\\shell\\LinuxOpen', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\*\\shell\\OpenWith]\n@="Open With..."', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\*\\shell\\OpenWith\\command]\n'
+                      '@="\\"C:\\\\xp\\\\linux-apps\\\\open-with.exe\\" \\"%1\\""', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\Unknown\\shell\\openas]', text)
         self.assertIn('[HKEY_CLASSES_ROOT\\Unknown\\shell]\n@="open"', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\CLSID\\{6E6D3C8B-2F4A-4D7E-9E4B-5A1C7D2B8F31}'
+                      '\\InprocServer32]\n@="C:\\\\xp\\\\linux-apps\\\\desktop-icon.dll"\n'
+                      '"ThreadingModel"="Apartment"', text)
+        self.assertIn('[HKEY_CLASSES_ROOT\\Win4Wine.DesktopEntry\\shellex\\IconHandler]\n'
+                      '@="{6E6D3C8B-2F4A-4D7E-9E4B-5A1C7D2B8F31}"', text)
         self.assertIn('[HKEY_CLASSES_ROOT\\w4wtest]\n@="W4W Editor"\n"URL Protocol"=""', text)
         self.assertIn('[HKEY_CLASSES_ROOT\\w4wtest\\shell\\open\\command]\n'
                       '@="\\"C:\\\\xp\\\\linux-apps\\\\linux-launch.exe\\" --open \\"%1\\""', text)
@@ -226,10 +243,12 @@ class FileAssociations(unittest.TestCase):
         self.assertEqual(len(regs), 2)  # the 64-bit and 32-bit registry views
         self.assertIn('@="Win4Wine.Linux.w4w-editor"', regs[0])
         state_dir = self.prefix / 'drive_c/xp/linux-apps'
-        for name in ('linux-launch.exe', 'linux-open'):
+        for name in ('linux-launch.exe', 'linux-open', 'linux-apps', 'desktop-icon', 'desktop-icon.dll',
+                     'open-with.exe'):
             self.assertTrue((state_dir / name).is_file(), name)
         self.assertTrue((state_dir / 'file-icons/Win4Wine.Linux.w4w-editor.ico').is_file())
         self.assertTrue((state_dir / 'file-icons/Win4Wine.DesktopEntry.ico').is_file())
+        self.assertIn('Editor (Linux)\tw4w-editor.desktop', (state_dir / 'open-with.tsv').read_text())
         state = (state_dir / 'file-associations.json').read_text()
         self.assertIn('".w4wtest": "Win4Wine.Linux.w4w-editor"', state)
         self.assertIn('".desktop": "Win4Wine.DesktopEntry"', state)
@@ -248,9 +267,12 @@ class FileAssociations(unittest.TestCase):
         self.assertIn('[-HKEY_CLASSES_ROOT\\w4wtest]', text)
         self.assertIn('[HKEY_CLASSES_ROOT\\.w4wtest]\r\n@=-', text)
         self.assertIn('[-HKEY_CLASSES_ROOT\\*\\shell\\LinuxOpen]', text)
+        self.assertIn('[-HKEY_CLASSES_ROOT\\*\\shell\\OpenWith]', text)
+        self.assertIn('[-HKEY_CLASSES_ROOT\\Unknown\\shell\\openas]', text)
         self.assertIn('[HKEY_CLASSES_ROOT\\.desktop]\r\n@=-', text)
         self.assertFalse((state_dir / 'file-associations.json').exists())
         self.assertFalse((state_dir / 'linux-open').exists())
+        self.assertFalse((state_dir / 'desktop-icon.dll').exists())
         self.assertTrue((state_dir / 'linux-launch.exe').is_file())
         self.assertFalse((self.user_data / 'applications/win4wine-extension-w4wwin.desktop').exists())
         self.assertFalse((self.user_data / 'mime/packages/x-win4wine-extension-w4wwin.xml').exists())

@@ -115,7 +115,7 @@ wlroots は `SOURCE/subprojects/wlroots` に `wayland/patches/wlroots` を当て
 | `tests/wayland_compositor.py` | Wayland のセッションの labwc を Wine なしで（入れ子、倍率 1.5）: X の空間、作業領域、IPC、枠の対応、重なり順、最大化、最前面。`DISPLAY`（Xvfb）と `LABWC` を渡します |
 | `tests/tray_host.py` | トレイの仲介（StatusNotifierItem と XEmbed） |
 | `tests/linux_apps.py` | Linux のアプリのスタートメニュー |
-| `tests/file_associations.py` | Linux と Windows のファイルと URI の関連付けの両方向、`.desktop` のショートカット（`file-associations`、`linux-open`）。Wine なし |
+| `tests/file_associations.py` | Linux と Windows のファイルと URI の関連付けの両方向、`.desktop` のショートカット・アイコン ハンドラー・「プログラムから開く...」（`file-associations`、`linux-open`）。Wine なし |
 | `tests/recovery_integration.py CONFIG.json` | シェルが落ちたときの切り替え |
 | `tests/reactos_session.py CONFIG.json` | ReactOS のシェルのセッション: タスクバーとデスクトップ、`explorer.exe` で開くフォルダ（0090）、ログオフ（0024） |
 | `tests/greeter_session.py` | ログイン画面が始めるセッション: 画面のシェルのもの。X11 と Wayland は前に使った方（python3-gi-cairo が要ります） |
